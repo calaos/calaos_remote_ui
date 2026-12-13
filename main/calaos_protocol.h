@@ -12,6 +12,7 @@ namespace CalaosProtocol
 
 // Protocol message types
 inline constexpr const char* MSG_IO_STATES = "remote_ui_io_states";
+inline constexpr const char* MSG_IO_COLOR_TEMP = "remote_ui_io_color_temp";
 inline constexpr const char* MSG_IO_STATE = "io_state";
 inline constexpr const char* MSG_CONFIG_UPDATE = "remote_ui_config_update";
 inline constexpr const char* MSG_SET_STATE = "set_state";
@@ -134,12 +135,23 @@ struct IoState
     bool enabled = true;    // Enabled/disabled flag
     std::optional<DeviceInfo> device;   // Set for typed devices only
 
+    // Colour temperature in kelvin, for lights that support it. ct_min/ct_max of 0 means
+    // no CT support; ct of 0 means not known yet.
+    int ct = 0;
+    int ct_min = 0;
+    int ct_max = 0;
+    std::string color_mode;   // "color" or "temp", empty if unknown
+
+    bool hasColorTemp() const { return ct_min > 0 && ct_max > ct_min; }
+
     // Update markers, not part of the state: false when the sender said nothing about
     // that field (io_changed, bare values, an entry carrying a single flag), so the
     // store keeps its own value.
     bool visible_set = true;
     bool enabled_set = true;
     bool state_set = true;
+    // Only io_items and complete CT payloads say anything about the bounds.
+    bool ct_bounds_set = false;
 
     IoState() = default;
 
@@ -160,7 +172,8 @@ struct IoState
     {
         return id == o.id && type == o.type && state == o.state && gui_type == o.gui_type &&
                name == o.name && brightness == o.brightness && visible == o.visible &&
-               enabled == o.enabled && device == o.device;
+               enabled == o.enabled && device == o.device && ct == o.ct && ct_min == o.ct_min &&
+               ct_max == o.ct_max && color_mode == o.color_mode;
     }
 
     bool operator!=(const IoState& o) const { return !(*this == o); }

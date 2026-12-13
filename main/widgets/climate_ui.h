@@ -32,6 +32,7 @@ void setIcon(lv_obj_t* image, climate::Icon icon, lv_color_t color);
 
 // Strokes drawn with lines: the panel's fonts have no chevron or cross
 lv_obj_t* chevronRight(lv_obj_t* parent, lv_color_t color);
+lv_obj_t* chevronLeft(lv_obj_t* parent, lv_color_t color);
 lv_obj_t* chevronDown(lv_obj_t* parent, lv_color_t color);
 lv_obj_t* cross(lv_obj_t* parent, lv_color_t color);
 lv_obj_t* dots(lv_obj_t* parent, lv_color_t color);

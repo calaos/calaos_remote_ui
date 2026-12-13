@@ -157,6 +157,7 @@ namespace
 
 // A line keeps the pointer it is given
 const lv_point_precise_t kChevronRight[] = {{0, 0}, {6, 6}, {0, 12}};
+const lv_point_precise_t kChevronLeft[] = {{6, 0}, {0, 6}, {6, 12}};
 const lv_point_precise_t kChevronDown[] = {{0, 0}, {6, 6}, {12, 0}};
 const lv_point_precise_t kCrossA[] = {{0, 0}, {14, 14}};
 const lv_point_precise_t kCrossB[] = {{0, 14}, {14, 0}};
@@ -189,6 +190,13 @@ lv_obj_t* chevronRight(lv_obj_t* parent, lv_color_t color)
 {
     lv_obj_t* h = holder(parent, 10, 16);
     lv_obj_center(stroke(h, kChevronRight, 3, color, 3));
+    return h;
+}
+
+lv_obj_t* chevronLeft(lv_obj_t* parent, lv_color_t color)
+{
+    lv_obj_t* h = holder(parent, 10, 16);
+    lv_obj_center(stroke(h, kChevronLeft, 3, color, 3));
     return h;
 }
 

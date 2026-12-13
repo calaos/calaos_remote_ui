@@ -523,6 +523,8 @@ void CalaosWebSocketManager::onMessage(const WebSocketMessage& message)
 
         if (msgType == CalaosProtocol::MSG_IO_STATES)
             handleIoStates(data);
+        else if (msgType == CalaosProtocol::MSG_IO_COLOR_TEMP)
+            handleIoColorTemp(data);
         else if (msgType == CalaosProtocol::MSG_IO_STATE)
             handleIoState(data);
         else if (msgType == CalaosProtocol::MSG_CONFIG_UPDATE)
@@ -758,6 +760,35 @@ void CalaosWebSocketManager::onError(NetworkResult error, const std::string& mes
     );
 }
 
+void CalaosWebSocketManager::handleIoColorTemp(const json& data)
+{
+    if (!data.is_object())
+    {
+        ESP_LOGW(TAG, "IO color temp data is not an object, ignoring");
+        return;
+    }
+
+    // Adds to what io_states said: neither the state nor the flags are touched.
+    IoStatesReceivedData batch;
+    for (auto it = data.begin(); it != data.end(); ++it)
+    {
+        if (it.key().empty() || !it.value().is_object())
+            continue;
+
+        CalaosProtocol::IoState ioState;
+        ioState.id = it.key();
+        ioState.state_set = false;
+        ioState.visible_set = false;
+        ioState.enabled_set = false;
+        wire::readColorTemp(it.value(), ioState);
+        batch.ioStates[ioState.id] = ioState;
+    }
+
+    ESP_LOGI(TAG, "Parsed color temperature of %zu IOs", batch.ioStates.size());
+    if (!batch.ioStates.empty())
+        AppDispatcher::getInstance().dispatch(AppEvent(AppEventType::IoStatesReceived, batch));
+}
+
 void CalaosWebSocketManager::handleIoStates(const json& data)
 {
     ESP_LOGI(TAG, "Handling IO states batch");
@@ -964,6 +995,10 @@ void CalaosWebSocketManager::handleConfigUpdate(const json& data)
                 // Default for an IO not seen yet; a known one keeps its state
                 ioState.state = "false";
                 ioState.state_set = false;
+                // The item list is the reference for the bounds: none means no CT,
+                // which is also what an older server sends.
+                wire::readColorTemp(ioItem, ioState);
+                ioState.ct_bounds_set = true;
 
                 batchData.ioStates[ioState.id] = ioState;
             }
@@ -1020,8 +1055,9 @@ void CalaosWebSocketManager::handleEvent(const json& data)
             ioState.id = ioId;
             ioState.state = wire::stringOr(eventData, "state");
             ioState.device = wire::deviceField(eventData);
+            wire::readColorTemp(eventData, ioState);
             ioState.visible_set = false;
-        ioState.enabled_set = false;
+            ioState.enabled_set = false;
 
             ESP_LOGI(TAG, "Event io_changed: %s = %s", ioId.c_str(), ioState.state.c_str());
 

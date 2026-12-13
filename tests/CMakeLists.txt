@@ -19,6 +19,7 @@ set(HOST_APP_SOURCES
     ${APP_ROOT}/main/calaos_protocol.cpp
     ${APP_ROOT}/main/widgets/climate_logic.cpp
     ${APP_ROOT}/main/widgets/climate_present.cpp
+    ${APP_ROOT}/main/widgets/light_ct_logic.cpp
     ${APP_ROOT}/main/calaos_websocket_manager.cpp
     ${APP_ROOT}/main/hmac_authenticator.cpp
     ${APP_ROOT}/main/provisioning_manager.cpp
@@ -76,6 +77,8 @@ add_executable(host_tests
     command_reply_test.cpp
     climate_logic_test.cpp
     climate_present_test.cpp
+    color_temp_protocol_test.cpp
+    light_ct_logic_test.cpp
     app_dispatcher_test.cpp
     ota_flow_test.cpp
     ota_download_test.cpp
@@ -120,6 +123,8 @@ add_executable(widget_tests
     climate_large_widget_test.cpp
     climate_small_widget_test.cpp
     climate_detail_test.cpp
+    light_detail_test.cpp
+    light_switch_widget_test.cpp
 
     ${WIDGET_APP_SOURCES}
     ${WIDGET_FONT_SOURCES}

@@ -148,6 +148,32 @@ inline std::optional<DeviceInfo> deviceField(const nlohmann::json& obj)
     return info;
 }
 
+// Reads the colour temperature fields of a light. Bounds count only as a valid pair, so
+// a partial payload never wipes known bounds; an unknown color_mode is ignored.
+inline void readColorTemp(const nlohmann::json& obj, IoState& io)
+{
+    // Out of this range a value is a bug of the device, and would overflow the UI maths
+    constexpr int kMinKelvin = 1000;
+    constexpr int kMaxKelvin = 20000;
+    const auto plausible = [](int k) { return k >= kMinKelvin && k <= kMaxKelvin; };
+    const auto lo = intField(obj, "color_temp_min");
+    const auto hi = intField(obj, "color_temp_max");
+    if (lo && hi && plausible(*lo) && plausible(*hi) && *hi > *lo)
+    {
+        io.ct_min = *lo;
+        io.ct_max = *hi;
+        io.ct_bounds_set = true;
+    }
+
+    const auto ct = intField(obj, "color_temp");
+    if (ct && plausible(*ct))
+        io.ct = *ct;
+
+    const std::string mode = stringOr(obj, "color_mode");
+    if (mode == "color" || mode == "temp")
+        io.color_mode = mode;
+}
+
 // Reads the fields shared by the batch forms of remote_ui_io_states.
 inline void readIoFields(const nlohmann::json& obj, IoState& io)
 {
@@ -162,6 +188,7 @@ inline void readIoFields(const nlohmann::json& obj, IoState& io)
     io.visible_set = visible.has_value();
     io.enabled_set = enabled.has_value();
     io.device = deviceField(obj);
+    readColorTemp(obj, io);
 }
 
 } // namespace wire
