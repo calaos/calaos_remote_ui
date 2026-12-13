@@ -145,6 +145,11 @@ private:
     void handleIoStates(const nlohmann::json& data);
 
     /**
+     * @brief Handle remote_ui_io_color_temp message (CT of the referenced lights)
+     */
+    void handleIoColorTemp(const nlohmann::json& data);
+
+    /**
      * @brief Handle io_state message (single update)
      */
     void handleIoState(const nlohmann::json& data);

@@ -82,6 +82,20 @@ bool AppStore::mergeIoState(const std::string& id, const CalaosProtocol::IoState
         existing.visible = update.visible;
     if (update.enabled_set)
         existing.enabled = update.enabled;
+    if (update.ct_bounds_set)
+    {
+        existing.ct_min = update.ct_min;
+        existing.ct_max = update.ct_max;
+        if (!existing.hasColorTemp())
+        {
+            existing.ct = 0;
+            existing.color_mode.clear();
+        }
+    }
+    if (update.ct > 0)
+        existing.ct = update.ct;
+    if (!update.color_mode.empty())
+        existing.color_mode = update.color_mode;
 
     return existing != before;
 }
