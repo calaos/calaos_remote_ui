@@ -152,9 +152,13 @@ inline std::optional<DeviceInfo> deviceField(const nlohmann::json& obj)
 // a partial payload never wipes known bounds; an unknown color_mode is ignored.
 inline void readColorTemp(const nlohmann::json& obj, IoState& io)
 {
+    // Out of this range a value is a bug of the device, and would overflow the UI maths
+    constexpr int kMinKelvin = 1000;
+    constexpr int kMaxKelvin = 20000;
+    const auto plausible = [](int k) { return k >= kMinKelvin && k <= kMaxKelvin; };
     const auto lo = intField(obj, "color_temp_min");
     const auto hi = intField(obj, "color_temp_max");
-    if (lo && hi && *lo > 0 && *hi > *lo)
+    if (lo && hi && plausible(*lo) && plausible(*hi) && *hi > *lo)
     {
         io.ct_min = *lo;
         io.ct_max = *hi;
@@ -162,7 +166,7 @@ inline void readColorTemp(const nlohmann::json& obj, IoState& io)
     }
 
     const auto ct = intField(obj, "color_temp");
-    if (ct && *ct > 0)
+    if (ct && plausible(*ct))
         io.ct = *ct;
 
     const std::string mode = stringOr(obj, "color_mode");

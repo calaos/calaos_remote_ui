@@ -54,8 +54,14 @@ std::vector<Chip> chips(int min, int max)
             chip = {ChipKind::Min, min};
         else if (preset.kelvin > max)
             chip = {ChipKind::Max, max};
-        if (!out.empty() && out.back() == chip)
+        if (!out.empty() && out.back().kelvin == chip.kelvin)
+        {
+            // A bound equal to a preset shows the preset, never both
+            if (chip.kind == ChipKind::Min || chip.kind == ChipKind::Max)
+                continue;
+            out.back() = chip;
             continue;
+        }
         out.push_back(chip);
     }
     return out;
@@ -77,7 +83,12 @@ std::string chipText(const Chip& chip)
 
 bool chipLit(const Chip& chip, int ct)
 {
-    return ct > 0 && std::abs(ct - chip.kelvin) * 100 <= chip.kelvin;
+    return ct > 0 && withinOnePercent(ct, chip.kelvin);
+}
+
+bool withinOnePercent(int value, int ref)
+{
+    return std::llabs(static_cast<int64_t>(value) - ref) * 100 <= static_cast<int64_t>(ref);
 }
 
 int clampKelvin(int kelvin, int min, int max)
@@ -115,9 +126,10 @@ std::string tileStatus(const TileInput& in)
 {
     if (!in.on)
         return "Éteinte";
+    // "--" rather than an em dash: the generated fonts have no U+2014
     std::string ct = in.ct > 0 ? kelvinText(in.ct) : "--";
     if (in.rgb)
-        return in.colorMode == "temp" ? ct : "Couleur";
+        return in.colorMode == "color" ? "Couleur" : ct;
     return std::to_string(in.brightness) + "% · " + ct;
 }
 

@@ -203,6 +203,64 @@ INSTANTIATE_TEST_SUITE_P(Panels, LightDetailRgbSizes,
                              return std::to_string(info.param.w) + "x" + std::to_string(info.param.h);
                          });
 
+class LightDetailStateSizes: public LightDetailView, public ::testing::WithParamInterface<Size>
+{
+protected:
+    void show(const CalaosProtocol::IoState& state)
+    {
+        headless::resize(GetParam().w, GetParam().h);
+        open(state);
+        lv_area_t screen = {0, 0, GetParam().w - 1, GetParam().h - 1};
+        for (const std::string& o : overflows(Access::overlay(*view_), screen))
+            ADD_FAILURE() << o;
+    }
+
+    std::string size() const { return std::to_string(GetParam().w) + "x" + std::to_string(GetParam().h); }
+};
+
+TEST_P(LightDetailStateSizes, OffLampKeepsItsControls)
+{
+    show(lamp("0", 3200));
+    EXPECT_TRUE(text("Off"));
+    EXPECT_TRUE(text("0%"));
+    EXPECT_TRUE(text("3200 K"));
+    shootScreen("light_detail_off_" + size());
+}
+
+TEST_P(LightDetailStateSizes, NarrowBoundsWithALitChip)
+{
+    show(lamp("70", 4000, 3000, 5000));
+    ASSERT_EQ(Access::chips(*view_).size(), 3u);
+    EXPECT_TRUE(text("Min 3000 K"));
+    EXPECT_TRUE(text("Max 5000 K"));
+    EXPECT_FALSE(lit(Access::chips(*view_)[0]));
+    EXPECT_TRUE(lit(Access::chips(*view_)[1]));
+    shootScreen("light_detail_narrow_" + size());
+}
+
+TEST_P(LightDetailStateSizes, OneMaxChipForTwoPresetsAbove)
+{
+    show(lamp("70", 3500, 2200, 3500));
+    ASSERT_EQ(Access::chips(*view_).size(), 2u);
+    EXPECT_TRUE(lit(Access::chips(*view_)[1]));
+    shootScreen("light_detail_one_max_" + size());
+}
+
+TEST_P(LightDetailStateSizes, UnknownTemperatureShowsTheSkeleton)
+{
+    show(lamp("70", 0));
+    EXPECT_TRUE(shown(Access::skeleton(*view_)));
+    EXPECT_TRUE(shown(Access::hatch(*view_)));
+    shootScreen("light_detail_unknown_" + size());
+}
+
+INSTANTIATE_TEST_SUITE_P(Panels, LightDetailStateSizes,
+                         ::testing::Values(Size{1280, 800}, Size{1280, 720}, Size{720, 720}),
+                         [](const auto& info)
+                         {
+                             return std::to_string(info.param.w) + "x" + std::to_string(info.param.h);
+                         });
+
 TEST_F(LightDetailView, ADimmerHasNoColourSwitch)
 {
     LightDetail& d = open();
@@ -251,7 +309,9 @@ TEST_F(LightDetailView, WhiteWithoutAKnownTemperatureAsksForTheMiddle)
 TEST_F(LightDetailView, ColourGoesBackToTheLastColour)
 {
     LightDetail& d = open(rgbLamp("#ff8800", "color"));
-    view_->update(rgbLamp("#00ff00", "temp"));
+    view_->update(rgbLamp("#00ff00", "color"));
+    // In white mode the state is only the device's approximation of the white
+    view_->update(rgbLamp("#fff0dc", "temp"));
     lv_obj_send_event(Access::colorButton(d), LV_EVENT_CLICKED, nullptr);
     ASSERT_EQ(sent_.size(), 1u);
     EXPECT_EQ(sent_[0], "#00ff00");
@@ -322,6 +382,19 @@ TEST_F(LightDetailView, BrightnessLeavesOnRelease)
     release(Access::brightness(d), 40);
     ASSERT_EQ(sent_.size(), 1u);
     EXPECT_EQ(sent_[0], "set 40");
+}
+
+TEST_F(LightDetailView, ABrightnessEchoRoundedByOneIsAccepted)
+{
+    LightDetail& d = open();
+    release(Access::brightness(d), 40);
+    view_->update(lamp("41"));
+    EXPECT_TRUE(text("41%"));
+    EXPECT_EQ(lv_slider_get_value(Access::brightness(d)), 41);
+
+    release(Access::brightness(d), 60);
+    view_->update(lamp("62"));
+    EXPECT_TRUE(text("60%"));
 }
 
 TEST_F(LightDetailView, ReleasedSliderHoldsUntilTheEchoThenGivesWay)

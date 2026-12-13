@@ -28,12 +28,6 @@ const lv_point_precise_t kHatchStroke[2] = {{0, kRailWidth}, {kRailWidth, 0}};
 const lv_font_t* const kValueFont = &roboto_regular_32;
 const lv_font_t* const kNameFont = &roboto_regular_22;
 
-// A device that works in mireds echoes a kelvin value rounded off the one sent
-bool sameKelvin(int echoed, int sent)
-{
-    return std::abs(echoed - sent) * 100 <= sent;
-}
-
 // "70" for a dimmer, "true"/"false" for a plain light; no exceptions in new code
 int parseBrightness(const CalaosProtocol::IoState& state, bool dimmer)
 {
@@ -119,7 +113,8 @@ void LightDetail::update(const CalaosProtocol::IoState& state)
         on_ = lightct::rgbIsOn(state.state);
         brightness_ = on_ ? 100 : 0;
         uint32_t rgb = 0;
-        if (parseColor(state.state, &rgb))
+        // In white mode the state is only the device's approximation of the white
+        if (state.color_mode != "temp" && parseColor(state.state, &rgb))
             lastColor_ = state.state;
         mode_ = state.color_mode;
     }
@@ -134,9 +129,10 @@ void LightDetail::update(const CalaosProtocol::IoState& state)
     ctMax_ = ct ? state.ct_max : 0;
     ct_ = ct ? state.ct : 0;
 
-    if (pendingCt_ > 0 && ct_ > 0 && sameKelvin(ct_, pendingCt_))
+    if (pendingCt_ > 0 && ct_ > 0 && lightct::withinOnePercent(ct_, pendingCt_))
         pendingCt_ = 0;
-    if (pendingBrightness_ >= 0 && brightness_ == pendingBrightness_)
+    // A device that stores 0-255 echoes the percent sent off by one
+    if (pendingBrightness_ >= 0 && std::abs(brightness_ - pendingBrightness_) <= 1)
         pendingBrightness_ = -1;
     if (pendingCt_ == 0 && pendingBrightness_ < 0)
         echoTimer_->pause();

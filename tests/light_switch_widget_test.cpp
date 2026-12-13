@@ -169,3 +169,28 @@ TEST_F(LightTile, FitsEveryPanel)
         shootScreen(std::string("light_tile_") + s.name);
     }
 }
+
+TEST_F(LightTile, OffAndUnknownFitEveryPanel)
+{
+    const Screen screens[] = {{"720x720", 720, 720, kSquare}, {"800x480", 800, 480, kLandscape},
+                              {"1280x800", 1280, 800, kTall}};
+    lamp("lt_off", "0");
+    lamp("lt_unknown", "70", 0);
+    for (const Screen& s : screens)
+    {
+        headless::resize(s.w, s.h);
+        lv_obj_set_style_bg_color(headless::screen(), lv_color_make(0x17, 0x17, 0x17), 0);
+        auto off = placeAs("LightSwitch", "lt_off", 1, 1, s.cell);
+        auto unknown = placeAs("LightSwitch", "lt_unknown", 1, 1, s.cell, 1, 0);
+        for (CalaosWidget* w : {off.get(), unknown.get()})
+        {
+            lv_area_t cell;
+            lv_obj_get_coords(w->get(), &cell);
+            for (const std::string& o : overflows(w->get(), cell))
+                ADD_FAILURE() << s.name << ": " << o;
+        }
+        EXPECT_TRUE(showsText(off->get(), "Éteinte")) << s.name;
+        EXPECT_TRUE(showsText(unknown->get(), "70% · --")) << s.name;
+        shootScreen(std::string("light_tile_off_unknown_") + s.name);
+    }
+}

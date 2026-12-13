@@ -30,12 +30,14 @@ struct Chip
 };
 
 // The presets, each one out of [min, max] replaced by the bound it passes;
-// two identical bound chips become one.
+// chips of the same kelvin become one, a preset winning over a bound.
 std::vector<Chip> chips(int min, int max);
 // "Chaud 2700 K", "Min 3000 K"
 std::string chipText(const Chip& chip);
 // Lit within 1 % of the chip, so a device rounding to its own steps still lights it
 bool chipLit(const Chip& chip, int ct);
+// |value - ref| <= 1 % of ref
+bool withinOnePercent(int value, int ref);
 
 int clampKelvin(int kelvin, int min, int max);
 int midKelvin(int min, int max);

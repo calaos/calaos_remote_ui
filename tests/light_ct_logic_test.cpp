@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include <climits>
+
 using lightct::Chip;
 using lightct::ChipKind;
 
@@ -40,6 +42,14 @@ TEST(LightCtChips, TwoPresetsBelowTheMinMergeIntoOneChip)
     EXPECT_EQ(texts(4500, 5000), (std::vector<std::string>{"Min 4500 K", "Max 5000 K"}));
 }
 
+TEST(LightCtChips, ABoundEqualToAPresetKeepsOnlyThePreset)
+{
+    EXPECT_EQ(texts(2000, 2700), (std::vector<std::string>{"Chaud 2700 K"}));
+    EXPECT_EQ(texts(4000, 6000), (std::vector<std::string>{"Neutre 4000 K", "Max 6000 K"}));
+    EXPECT_EQ(texts(2700, 4000), (std::vector<std::string>{"Chaud 2700 K", "Neutre 4000 K"}));
+    EXPECT_EQ(texts(4000, 7000), (std::vector<std::string>{"Neutre 4000 K", "Froid 6500 K"}));
+}
+
 TEST(LightCtChips, ChipKindsAndValues)
 {
     auto chips = lightct::chips(3000, 5000);
@@ -60,6 +70,14 @@ TEST(LightCtChips, AChipIsLitWithinOnePercentOfItsValue)
     EXPECT_FALSE(lightct::chipLit(neutral, 0));
     EXPECT_TRUE(lightct::chipLit(Chip{ChipKind::Max, 3500}, 3500));
     EXPECT_FALSE(lightct::chipLit(Chip{ChipKind::Max, 3500}, 3536));
+}
+
+TEST(LightCtChips, HugeValuesNeverLightAChip)
+{
+    EXPECT_FALSE(lightct::chipLit(Chip{ChipKind::Warm, 2700}, INT_MAX));
+    EXPECT_FALSE(lightct::withinOnePercent(INT_MAX, 4500));
+    EXPECT_FALSE(lightct::withinOnePercent(INT_MIN, 4500));
+    EXPECT_TRUE(lightct::withinOnePercent(4545, 4500));
 }
 
 TEST(LightCtValues, ClampMidAndText)
@@ -96,6 +114,13 @@ TEST(LightCtTile, RgbStatus)
     EXPECT_EQ(lightct::tileStatus({.on = true, .rgb = true, .ct = 3200, .colorMode = "temp"}), "3200 K");
     EXPECT_EQ(lightct::tileStatus({.on = true, .rgb = true, .ct = 3200, .colorMode = "color"}), "Couleur");
     EXPECT_EQ(lightct::tileStatus({.on = false, .rgb = true, .ct = 3200, .colorMode = "temp"}), "Éteinte");
+}
+
+// Matches the detail view, which shows the white controls until the light reports "color"
+TEST(LightCtTile, RgbWithoutModeShowsTheTemperature)
+{
+    EXPECT_EQ(lightct::tileStatus({.on = true, .rgb = true, .ct = 3200}), "3200 K");
+    EXPECT_EQ(lightct::tileStatus({.on = true, .rgb = true}), "--");
 }
 
 TEST(LightCtTile, RgbOnOff)

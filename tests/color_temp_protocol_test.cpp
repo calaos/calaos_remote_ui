@@ -159,3 +159,24 @@ TEST(ColorTempProtocol, ConfigReloadKeepsTheKnownValue)
     EXPECT_EQ(io.ct_min, 2700);
     EXPECT_EQ(io.ct, 3500);
 }
+
+TEST(ColorTempProtocol, ImplausibleKelvinsAreIgnored)
+{
+    config(json::array({
+        item("ct_huge", {{"color_temp_min", 2200}, {"color_temp_max", 2147483647}}),
+        item("ct_low", {{"color_temp_min", 500}, {"color_temp_max", 6500}}),
+        item("ct_wide", {{"color_temp_min", 1000}, {"color_temp_max", 20000}}),
+    }));
+    EXPECT_FALSE(stored("ct_huge").hasColorTemp());
+    EXPECT_FALSE(stored("ct_low").hasColorTemp());
+    EXPECT_TRUE(stored("ct_wide").hasColorTemp());
+
+    receive(MSG_IO_COLOR_TEMP, {{"ct_wide", {{"color_temp", 3200}}}});
+    receive(MSG_IO_COLOR_TEMP, {{"ct_wide", {{"color_temp", 2000000000}, {"color_temp_min", 2700},
+                                             {"color_temp_max", 2000000000}}}});
+    receive(MSG_IO_COLOR_TEMP, {{"ct_wide", {{"color_temp", 999}}}});
+    const auto io = stored("ct_wide");
+    EXPECT_EQ(io.ct, 3200);
+    EXPECT_EQ(io.ct_min, 1000);
+    EXPECT_EQ(io.ct_max, 20000);
+}
