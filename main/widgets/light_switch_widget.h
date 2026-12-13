@@ -2,6 +2,7 @@
 
 #include "../calaos_widget.h"
 #include "../calaos_protocol.h"
+#include "light_detail.h"
 #include "lvgl.h"
 #include <memory>
 
@@ -16,6 +17,8 @@ class ImageSequenceAnimator;
  * - IO name at bottom
  * - Rectangle with border radius 10px, border theme_color_blue
  * - Click changes background color
+ * - A light with a colour temperature also shows "70% · 3200 K" and opens
+ *   LightDetail on a long press
  */
 class LightSwitchWidget : public CalaosWidget
 {
@@ -31,6 +34,7 @@ protected:
      * @brief Update UI when IO state changes
      */
     void onStateUpdate(const CalaosProtocol::IoState& state) override;
+    void onCommandRefused() override;
 
 private:
     /**
@@ -62,11 +66,22 @@ private:
      */
     void onClicked();
 
+    void updateStatus();
+    void openDetail();
+    void detailClosed();
+    static void closeCb(void* self);
+
     // UI elements
     lv_obj_t* iconImage;    // Animated icon image
     lv_obj_t* nameLabel;    // IO name
+    lv_obj_t* statusLabel = nullptr;
+    std::unique_ptr<LightDetail> detail_;
+    // The release that ends a long press must not toggle the light as well
+    bool longPressed_ = false;
     std::unique_ptr<ImageSequenceAnimator> lightAnimator;
 
     bool updatingFromServer = false;  // Prevent feedback loop
     bool wasOn = false;               // Track previous ON state for animation
+
+    friend struct LightSwitchWidgetTestAccess;
 };

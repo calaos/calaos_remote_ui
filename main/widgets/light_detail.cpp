@@ -21,6 +21,7 @@ constexpr int kTarget = 52;
 constexpr int kRailWidth = 44;
 constexpr int kKnobBar = 6;
 constexpr int kHatchStep = 14;
+constexpr int kModeDot = 28;
 // One stroke shared by every hatch line: lv_line keeps the pointer
 const lv_point_precise_t kHatchStroke[2] = {{0, kRailWidth}, {kRailWidth, 0}};
 
@@ -43,6 +44,18 @@ int parseBrightness(const CalaosProtocol::IoState& state, bool dimmer)
     if (end == state.state.c_str())
         return 0;
     return static_cast<int>(std::clamp(v, 0L, 100L));
+}
+
+bool parseColor(const std::string& state, uint32_t* rgb)
+{
+    if (state.size() != 7 || state[0] != '#')
+        return false;
+    char* end = nullptr;
+    const unsigned long v = std::strtoul(state.c_str() + 1, &end, 16);
+    if (end != state.c_str() + state.size())
+        return false;
+    *rgb = static_cast<uint32_t>(v);
+    return true;
 }
 
 } // namespace
@@ -80,6 +93,7 @@ LightDetail::LightDetail(const std::string& title, Host host):
     lv_obj_set_flex_align(column_, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
 
     buildHeader();
+    buildModeSwitch();
     buildBody();
     refresh();
 }
@@ -99,8 +113,22 @@ void LightDetail::setTitle(const std::string& title)
 void LightDetail::update(const CalaosProtocol::IoState& state)
 {
     dimmer_ = state.gui_type == "light_dimmer";
-    brightness_ = parseBrightness(state, dimmer_);
-    on_ = brightness_ > 0;
+    rgb_ = state.gui_type == "light_rgb";
+    if (rgb_)
+    {
+        on_ = lightct::rgbIsOn(state.state);
+        brightness_ = on_ ? 100 : 0;
+        uint32_t rgb = 0;
+        if (parseColor(state.state, &rgb))
+            lastColor_ = state.state;
+        mode_ = state.color_mode;
+    }
+    else
+    {
+        brightness_ = parseBrightness(state, dimmer_);
+        on_ = brightness_ > 0;
+        mode_.clear();
+    }
     const bool ct = state.hasColorTemp();
     ctMin_ = ct ? state.ct_min : 0;
     ctMax_ = ct ? state.ct_max : 0;
@@ -129,7 +157,16 @@ void LightDetail::refused()
 
 std::string LightDetail::structureKey() const
 {
-    return std::string(dimmer_ ? "d" : "") + std::to_string(ctMin_) + "-" + std::to_string(ctMax_);
+    std::string key = dimmer_ ? "d" : "";
+    if (rgb_)
+        key += whiteBody() ? "w" : "c";
+    return key + std::to_string(ctMin_) + "-" + std::to_string(ctMax_);
+}
+
+// An RGB light whose mode is not known yet still gets its temperature controls
+bool LightDetail::whiteBody() const
+{
+    return !rgb_ || mode_ != "color";
 }
 
 int LightDetail::sliderHeight() const
@@ -170,6 +207,40 @@ void LightDetail::buildHeader()
     addControl(headBindings_, power_, Op::Power);
 }
 
+void LightDetail::buildModeSwitch()
+{
+    modeRow_ = box(column_, LV_FLEX_FLOW_ROW);
+    lv_obj_set_width(modeRow_, LV_PCT(100));
+    lv_obj_set_style_pad_column(modeRow_, 16, 0);
+    lv_obj_set_flex_align(modeRow_, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+
+    modeDot_ = lv_obj_create(modeRow_);
+    lv_obj_remove_style_all(modeDot_);
+    lv_obj_remove_flag(modeDot_, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_size(modeDot_, kModeDot, kModeDot);
+    lv_obj_set_style_bg_opa(modeDot_, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(modeDot_, theme_color_white, 0);
+
+    colorButton_ = choiceButton(modeRow_, kTarget);
+    lv_obj_set_style_min_width(colorButton_, 150, 0);
+    label(colorButton_, &roboto_regular_24, theme_color_white, "Couleur");
+    addControl(headBindings_, colorButton_, Op::Color);
+
+    whiteButton_ = choiceButton(modeRow_, kTarget);
+    lv_obj_set_style_min_width(whiteButton_, 150, 0);
+    label(whiteButton_, &roboto_regular_24, theme_color_white, "Blanc");
+    addControl(headBindings_, whiteButton_, Op::White);
+}
+
+void LightDetail::buildColorNote(lv_obj_t* parent)
+{
+    // remote_ui has no colour picker: the colour itself is set elsewhere
+    lv_obj_t* note = label(parent, &roboto_regular_24, theme_color_muted,
+                           "Couleur réglable depuis l'application ou l'interface web");
+    lv_obj_set_width(note, LV_PCT(100));
+    lv_label_set_long_mode(note, LV_LABEL_LONG_WRAP);
+}
+
 void LightDetail::buildBody()
 {
     builtKey_ = structureKey();
@@ -188,6 +259,11 @@ void LightDetail::buildBody()
     lv_obj_set_flex_grow(body_, 1);
     lv_obj_set_style_pad_column(body_, width_ >= 1000 ? 56 : 36, 0);
 
+    if (!whiteBody())
+    {
+        buildColorNote(body_);
+        return;
+    }
     const bool ct = ctMax_ > ctMin_;
     if (dimmer_)
         brightnessView_ = slider(body_, "Lum.", 0, 100, false);
@@ -329,11 +405,38 @@ void LightDetail::refresh()
 {
     setText(powerLabel_, on_ ? "On" : "Off");
     setChoiceActive(power_, on_);
+    refreshMode();
     refreshBrightness();
     refreshTemperature();
     // Lit by what the server says, not by what was just sent
     for (const ChipView& c : chips_)
         setChoiceActive(c.button, lightct::chipLit(c.chip, ct_));
+}
+
+void LightDetail::refreshMode()
+{
+    setVisible(modeRow_, rgb_);
+    if (!rgb_)
+        return;
+    // The segment follows the server's mode, never the tap
+    setChoiceActive(colorButton_, mode_ == "color");
+    setChoiceActive(whiteButton_, mode_ == "temp");
+
+    // The shape tells the mode apart, not only the colour
+    uint32_t rgb = 0;
+    if (mode_ == "color")
+    {
+        lv_obj_set_style_radius(modeDot_, LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_style_border_width(modeDot_, 2, 0);
+        lv_obj_set_style_bg_color(modeDot_, parseColor(lastColor_, &rgb) ? lv_color_hex(rgb) : theme_color_dim,
+                                  0);
+    }
+    else
+    {
+        lv_obj_set_style_radius(modeDot_, 6, 0);
+        lv_obj_set_style_border_width(modeDot_, 0, 0);
+        lv_obj_set_style_bg_color(modeDot_, ct_ > 0 ? lv_color_hex(lightct::whiteTint(ct_)) : theme_color_dim, 0);
+    }
 }
 
 void LightDetail::refreshBrightness()
@@ -423,6 +526,26 @@ void LightDetail::handle(Op op, int value)
             // The server lights an off lamp itself on set_ct
             char cmd[24];
             std::snprintf(cmd, sizeof(cmd), "set_ct %d", lightct::clampKelvin(value, ctMin_, ctMax_));
+            send(cmd);
+            return;
+        }
+        case Op::Color:
+            if (mode_ == "color")
+                return;
+            if (lastColor_.empty())
+            {
+                ESP_LOGW(TAG, "No colour known to go back to");
+                return;
+            }
+            send(lastColor_);
+            return;
+        case Op::White:
+        {
+            if (mode_ == "temp")
+                return;
+            const int kelvin = ct_ > 0 ? lightct::clampKelvin(ct_, ctMin_, ctMax_) : lightct::midKelvin(ctMin_, ctMax_);
+            char cmd[24];
+            std::snprintf(cmd, sizeof(cmd), "set_ct %d", kelvin);
             send(cmd);
             return;
         }

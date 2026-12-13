@@ -186,8 +186,8 @@ constexpr Cell kSquare{240, 240};   // 86 panel: 720x720 in 3x3
 constexpr Cell kLandscape{200, 240};   // 7" panel: 800x480 in 4x2
 constexpr Cell kTall{213, 266};     // 8" panel: 1280x800 in 6x3
 
-inline std::unique_ptr<CalaosWidget> place(const std::string& id, int w, int h, Cell cell = kSquare, int x = 0,
-                                           int y = 0)
+inline std::unique_ptr<CalaosWidget> placeAs(const std::string& type, const std::string& id, int w, int h,
+                                             Cell cell = kSquare, int x = 0, int y = 0)
 {
     GridLayoutInfo grid;
     grid.gridWidth = headless::width() / cell.w;
@@ -199,7 +199,7 @@ inline std::unique_ptr<CalaosWidget> place(const std::string& id, int w, int h, 
     grid.padding = 8;
 
     CalaosProtocol::WidgetConfig config;
-    config.type = "Climate";
+    config.type = type;
     config.io_id = id;
     config.x = x;
     config.y = y;
@@ -208,6 +208,12 @@ inline std::unique_ptr<CalaosWidget> place(const std::string& id, int w, int h, 
     auto widget = WidgetFactory::getInstance().createWidget(headless::screen(), config, grid);
     lv_obj_update_layout(headless::screen());
     return widget;
+}
+
+inline std::unique_ptr<CalaosWidget> place(const std::string& id, int w, int h, Cell cell = kSquare, int x = 0,
+                                           int y = 0)
+{
+    return placeAs("Climate", id, w, h, cell, x, y);
 }
 
 inline bool shown(lv_obj_t* o)

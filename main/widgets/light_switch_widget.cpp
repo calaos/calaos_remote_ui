@@ -3,6 +3,8 @@
 #include "logging.h"
 #include "../image_sequence_animator.h"
 #include "images_generated.h"
+#include "light_ct_logic.h"
+#include <cstdlib>
 
 static const char* TAG = "widget.light_switch";
 
@@ -23,11 +25,14 @@ LightSwitchWidget::LightSwitchWidget(lv_obj_t* parent,
     bool isOn = parseIsOn(currentState.state);
     updateVisualState(isOn);
     wasOn = isOn;
+    updateStatus();
 }
 
 LightSwitchWidget::~LightSwitchWidget()
 {
     ESP_LOGI(TAG, "Destroying light switch widget: %s", config.io_id.c_str());
+    lv_async_call_cancel(closeCb, this);
+    detail_.reset();
 }
 
 void LightSwitchWidget::createUI()
@@ -41,6 +46,8 @@ void LightSwitchWidget::createUI()
 
     // Make clickable
     lv_obj_add_flag(get(), LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(get(), clickEventCb, LV_EVENT_PRESSED, this);
+    lv_obj_add_event_cb(get(), clickEventCb, LV_EVENT_LONG_PRESSED, this);
     lv_obj_add_event_cb(get(), clickEventCb, LV_EVENT_CLICKED, this);
 
     // Icon (centered top-middle) - using animated image sequence
@@ -80,6 +87,17 @@ void LightSwitchWidget::createUI()
     lv_obj_set_width(nameLabel, LV_PCT(100));
 
     lv_obj_align(nameLabel, LV_ALIGN_BOTTOM_MID, 0, -10);
+
+    // Between the icon and the name, only for a light with a colour temperature
+    statusLabel = lv_label_create(get());
+    lv_obj_set_style_text_font(statusLabel, &roboto_regular_22, 0);
+    lv_obj_set_style_text_color(statusLabel, theme_color_muted, 0);
+    lv_obj_set_style_text_align(statusLabel, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_long_mode(statusLabel, LV_LABEL_LONG_DOT);
+    lv_obj_set_width(statusLabel, LV_PCT(100));
+    lv_obj_align(statusLabel, LV_ALIGN_BOTTOM_MID, 0,
+                 -10 - lv_font_get_line_height(&roboto_regular_24) - 2);
+    lv_obj_add_flag(statusLabel, LV_OBJ_FLAG_HIDDEN);
 }
 
 void LightSwitchWidget::updateVisualState(bool isOn)
@@ -114,9 +132,28 @@ void LightSwitchWidget::updateVisualState(bool isOn)
 void LightSwitchWidget::clickEventCb(lv_event_t* e)
 {
     LightSwitchWidget* widget = static_cast<LightSwitchWidget*>(lv_event_get_user_data(e));
-    if (widget)
+    if (!widget)
+        return;
+    switch (lv_event_get_code(e))
     {
-        widget->onClicked();
+        case LV_EVENT_PRESSED:
+            widget->longPressed_ = false;
+            break;
+        case LV_EVENT_LONG_PRESSED:
+            // A light without colour temperature keeps toggling on any press
+            if (widget->currentState.hasColorTemp())
+            {
+                widget->longPressed_ = true;
+                widget->openDetail();
+            }
+            break;
+        case LV_EVENT_CLICKED:
+            if (!widget->longPressed_)
+                widget->onClicked();
+            widget->longPressed_ = false;
+            break;
+        default:
+            break;
     }
 }
 
@@ -153,8 +190,75 @@ void LightSwitchWidget::onStateUpdate(const CalaosProtocol::IoState& state)
     // Update visual state
     bool isOn = parseIsOn(state.state);
     updateVisualState(isOn);
+    updateStatus();
+
+    if (detail_)
+    {
+        detail_->setTitle(getDisplayName(state));
+        detail_->update(state);
+    }
 
     updatingFromServer = false;
+}
+
+void LightSwitchWidget::onCommandRefused()
+{
+    if (detail_)
+        detail_->refused();
+}
+
+void LightSwitchWidget::updateStatus()
+{
+    const bool ct = currentState.hasColorTemp();
+    if (ct)
+    {
+        lightct::TileInput in;
+        in.on = parseIsOn(currentState.state);
+        in.rgb = currentState.gui_type == "light_rgb";
+        in.brightness = currentState.gui_type == "light_dimmer" ? std::atoi(currentState.state.c_str()) : 100;
+        in.ct = currentState.ct;
+        in.colorMode = currentState.color_mode;
+        const std::string text = lightct::tileStatus(in);
+        if (text != lv_label_get_text(statusLabel))
+            lv_label_set_text(statusLabel, text.c_str());
+    }
+    if (ct == lv_obj_has_flag(statusLabel, LV_OBJ_FLAG_HIDDEN))
+    {
+        if (ct)
+            lv_obj_remove_flag(statusLabel, LV_OBJ_FLAG_HIDDEN);
+        else
+            lv_obj_add_flag(statusLabel, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
+void LightSwitchWidget::openDetail()
+{
+    if (detail_)
+        return;
+
+    LightDetail::Host host;
+    host.send = [this](const std::string& value)
+    {
+        return sendStateChange(value);
+    };
+    host.closed = [this]()
+    {
+        detailClosed();
+    };
+
+    detail_ = std::make_unique<LightDetail>(getDisplayName(), host);
+    detail_->update(currentState);
+}
+
+void LightSwitchWidget::detailClosed()
+{
+    // The back button is part of the view: it cannot be destroyed under its own click
+    lv_async_call(closeCb, this);
+}
+
+void LightSwitchWidget::closeCb(void* self)
+{
+    static_cast<LightSwitchWidget*>(self)->detail_.reset();
 }
 
 bool LightSwitchWidget::parseIsOn(const std::string& stateStr) const
@@ -173,6 +277,10 @@ bool LightSwitchWidget::parseIsOn(const std::string& stateStr) const
             return false;
         }
     }
+
+    // light_rgb: "#RRGGBB" when lit, "0" or "false" when off
+    if (currentState.gui_type == "light_rgb")
+        return lightct::rgbIsOn(stateStr);
 
     // gui_type="light" or others: boolean "true"/"false"
     return (stateStr == "true");

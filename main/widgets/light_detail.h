@@ -11,8 +11,9 @@
 #include <vector>
 
 /**
- * Full-screen view of a light with a colour temperature: brightness and
- * temperature sliders, the presets and On/Off. UI thread only, like every LVGL call.
+ * Full-screen view of a light with a colour temperature, opened by a long press on
+ * its tile: brightness and temperature sliders, the presets, On/Off, and for an RGB
+ * light the Couleur/Blanc switch. UI thread only, like every LVGL call.
  *
  * Nothing changes on a tap alone: a sent value shows only once the server echoes
  * it, except a released slider that holds its position until the echo or a timeout.
@@ -43,7 +44,9 @@ private:
     {
         Back,
         Power,
-        Chip
+        Chip,
+        Color,
+        White
     };
 
     struct Binding
@@ -68,15 +71,19 @@ private:
     };
 
     void buildHeader();
+    void buildModeSwitch();
     void buildBody();
+    void buildColorNote(lv_obj_t* parent);
     void buildChips(lv_obj_t* parent);
     SliderView slider(lv_obj_t* parent, const char* name, int min, int max, bool temperature);
     void hatch(SliderView& view, int height);
     lv_obj_t* addControl(std::deque<Binding>& bindings, lv_obj_t* obj, Op op, int value = 0);
     std::string structureKey() const;
     int sliderHeight() const;
+    bool whiteBody() const;
 
     void refresh();
+    void refreshMode();
     void refreshTemperature();
     void refreshBrightness();
 
@@ -95,11 +102,15 @@ private:
     int height_ = 0;
 
     bool dimmer_ = false;
+    bool rgb_ = false;
     bool on_ = false;
     int brightness_ = 0;
     int ct_ = 0;
     int ctMin_ = 0;
     int ctMax_ = 0;
+    // RGB only: the server's "color"/"temp", and the colour to go back to
+    std::string mode_;
+    std::string lastColor_;
 
     // A released slider's value, until the server echoes it
     int pendingCt_ = 0;
@@ -116,6 +127,10 @@ private:
     lv_obj_t* titleLabel_ = nullptr;
     lv_obj_t* power_ = nullptr;
     lv_obj_t* powerLabel_ = nullptr;
+    lv_obj_t* modeRow_ = nullptr;
+    lv_obj_t* modeDot_ = nullptr;
+    lv_obj_t* colorButton_ = nullptr;
+    lv_obj_t* whiteButton_ = nullptr;
     lv_obj_t* dragged_ = nullptr;
     SliderView brightnessView_;
     SliderView temperatureView_;

@@ -1,5 +1,6 @@
 #include "support/climate_fixtures.h"
 #include "theme.h"
+#include "widgets/light_ct_logic.h"
 #include "widgets/light_detail.h"
 
 using namespace climatefx;
@@ -13,6 +14,10 @@ struct LightDetailTestAccess
     static lv_obj_t* temperature(LightDetail& d) { return d.temperatureView_.slider; }
     static lv_obj_t* skeleton(LightDetail& d) { return d.temperatureView_.skeleton; }
     static lv_obj_t* hatch(LightDetail& d) { return d.temperatureView_.hatch; }
+    static lv_obj_t* modeRow(LightDetail& d) { return d.modeRow_; }
+    static lv_obj_t* modeDot(LightDetail& d) { return d.modeDot_; }
+    static lv_obj_t* colorButton(LightDetail& d) { return d.colorButton_; }
+    static lv_obj_t* whiteButton(LightDetail& d) { return d.whiteButton_; }
     static std::vector<lv_obj_t*> chips(LightDetail& d)
     {
         std::vector<lv_obj_t*> out;
@@ -38,6 +43,17 @@ CalaosProtocol::IoState lamp(const std::string& state = "70", int ct = 3200, int
     s.ct = ct;
     s.ct_min = min;
     s.ct_max = max;
+    return s;
+}
+
+CalaosProtocol::IoState rgbLamp(const std::string& state = "#ff8800", const std::string& mode = "color",
+                                int ct = 3200)
+{
+    CalaosProtocol::IoState s = lamp(state, ct);
+    s.id = "light_rgb_ct";
+    s.gui_type = "light_rgb";
+    s.name = "Cuisine";
+    s.color_mode = mode;
     return s;
 }
 
@@ -143,6 +159,150 @@ INSTANTIATE_TEST_SUITE_P(Panels, LightDetailSizes,
                          {
                              return std::to_string(info.param.w) + "x" + std::to_string(info.param.h);
                          });
+
+class LightDetailRgbSizes: public LightDetailView, public ::testing::WithParamInterface<Size>
+{
+};
+
+TEST_P(LightDetailRgbSizes, WhiteModeFitsUnderTheSwitch)
+{
+    headless::resize(GetParam().w, GetParam().h);
+    LightDetail& d = open(rgbLamp("#ff8800", "temp"));
+
+    EXPECT_TRUE(text("Couleur"));
+    EXPECT_TRUE(text("Blanc"));
+    EXPECT_TRUE(text("3200 K"));
+    EXPECT_TRUE(text("Temp."));
+    EXPECT_FALSE(text("Lum."));
+    EXPECT_EQ(Access::brightness(d), nullptr);
+
+    lv_area_t screen = {0, 0, GetParam().w - 1, GetParam().h - 1};
+    for (const std::string& o : overflows(Access::overlay(d), screen))
+        ADD_FAILURE() << o;
+    for (lv_obj_t* t : {Access::colorButton(d), Access::whiteButton(d), Access::temperature(d)})
+    {
+        EXPECT_GE(lv_obj_get_width(t), 44);
+        EXPECT_GE(lv_obj_get_height(t), 44);
+    }
+    EXPECT_GE(lv_obj_get_height(Access::temperature(d)), 150);
+
+    const std::string size = std::to_string(GetParam().w) + "x" + std::to_string(GetParam().h);
+    shootScreen("light_detail_rgb_white_" + size);
+
+    view_->update(rgbLamp("#ff8800", "color"));
+    lv_obj_update_layout(lv_layer_top());
+    for (const std::string& o : overflows(Access::overlay(d), screen))
+        ADD_FAILURE() << o;
+    shootScreen("light_detail_rgb_color_" + size);
+}
+
+INSTANTIATE_TEST_SUITE_P(Panels, LightDetailRgbSizes,
+                         ::testing::Values(Size{1280, 800}, Size{1280, 720}, Size{720, 720}),
+                         [](const auto& info)
+                         {
+                             return std::to_string(info.param.w) + "x" + std::to_string(info.param.h);
+                         });
+
+TEST_F(LightDetailView, ADimmerHasNoColourSwitch)
+{
+    LightDetail& d = open();
+    EXPECT_FALSE(shown(Access::modeRow(d)));
+    EXPECT_FALSE(text("Couleur"));
+}
+
+TEST_F(LightDetailView, TheSwitchFollowsTheServerMode)
+{
+    LightDetail& d = open(rgbLamp("#ff8800", "color"));
+    EXPECT_TRUE(shown(Access::modeRow(d)));
+    EXPECT_TRUE(lit(Access::colorButton(d)));
+    EXPECT_FALSE(lit(Access::whiteButton(d)));
+    EXPECT_EQ(Access::temperature(d), nullptr);
+    EXPECT_TRUE(Access::chips(d).empty());
+    // Colour mode: a disc of the current colour
+    EXPECT_EQ(lv_obj_get_style_radius(Access::modeDot(d), LV_PART_MAIN), LV_RADIUS_CIRCLE);
+    EXPECT_TRUE(lv_color_eq(lv_obj_get_style_bg_color(Access::modeDot(d), LV_PART_MAIN), lv_color_hex(0xff8800)));
+
+    lv_obj_send_event(Access::whiteButton(d), LV_EVENT_CLICKED, nullptr);
+    ASSERT_EQ(sent_.size(), 1u);
+    EXPECT_EQ(sent_[0], "set_ct 3200");
+    // Nothing moves before the echo
+    EXPECT_TRUE(lit(Access::colorButton(d)));
+    EXPECT_EQ(Access::temperature(d), nullptr);
+
+    view_->update(rgbLamp("#ff8800", "temp"));
+    EXPECT_FALSE(lit(Access::colorButton(d)));
+    EXPECT_TRUE(lit(Access::whiteButton(d)));
+    ASSERT_NE(Access::temperature(d), nullptr);
+    EXPECT_EQ(Access::chips(d).size(), 3u);
+    // White mode: a rounded square of the white tint
+    EXPECT_EQ(lv_obj_get_style_radius(Access::modeDot(d), LV_PART_MAIN), 6);
+    EXPECT_TRUE(lv_color_eq(lv_obj_get_style_bg_color(Access::modeDot(d), LV_PART_MAIN),
+                            lv_color_hex(lightct::whiteTint(3200))));
+}
+
+TEST_F(LightDetailView, WhiteWithoutAKnownTemperatureAsksForTheMiddle)
+{
+    LightDetail& d = open(rgbLamp("#ff8800", "color", 0));
+    lv_obj_send_event(Access::whiteButton(d), LV_EVENT_CLICKED, nullptr);
+    ASSERT_EQ(sent_.size(), 1u);
+    EXPECT_EQ(sent_[0], "set_ct 4350");
+}
+
+TEST_F(LightDetailView, ColourGoesBackToTheLastColour)
+{
+    LightDetail& d = open(rgbLamp("#ff8800", "color"));
+    view_->update(rgbLamp("#00ff00", "temp"));
+    lv_obj_send_event(Access::colorButton(d), LV_EVENT_CLICKED, nullptr);
+    ASSERT_EQ(sent_.size(), 1u);
+    EXPECT_EQ(sent_[0], "#00ff00");
+
+    // The active segment sends nothing
+    lv_obj_send_event(Access::whiteButton(d), LV_EVENT_CLICKED, nullptr);
+    EXPECT_EQ(sent_.size(), 1u);
+}
+
+TEST_F(LightDetailView, NoColourKnownSendsNothing)
+{
+    LightDetail& d = open(rgbLamp("0", "temp"));
+    EXPECT_TRUE(text("Off"));
+    lv_obj_send_event(Access::colorButton(d), LV_EVENT_CLICKED, nullptr);
+    EXPECT_TRUE(sent_.empty());
+}
+
+TEST_F(LightDetailView, AnUnknownModeKeepsTheTemperatureControls)
+{
+    LightDetail& d = open(rgbLamp("#ff8800", ""));
+    EXPECT_FALSE(lit(Access::colorButton(d)));
+    EXPECT_FALSE(lit(Access::whiteButton(d)));
+    EXPECT_NE(Access::temperature(d), nullptr);
+}
+
+TEST_F(LightDetailView, AnRgbLampIsOnWithAColour)
+{
+    open(rgbLamp("#ff8800", "temp"));
+    EXPECT_TRUE(text("On"));
+    lv_obj_send_event(Access::power(*view_), LV_EVENT_CLICKED, nullptr);
+    ASSERT_EQ(sent_.size(), 1u);
+    EXPECT_EQ(sent_[0], "false");
+}
+
+TEST_F(LightDetailView, ARefusalGivesTheSliderBackAtOnce)
+{
+    LightDetail& d = open();
+    release(Access::temperature(d), 3500);
+    EXPECT_TRUE(text("3500 K"));
+    view_->refused();
+    EXPECT_TRUE(text("3200 K"));
+    EXPECT_EQ(lv_slider_get_value(Access::temperature(d)), 3200);
+}
+
+TEST_F(LightDetailView, AChipLightsWithinOnePercent)
+{
+    LightDetail& d = open(lamp("70", 4030));
+    EXPECT_TRUE(lit(Access::chips(d)[1]));
+    view_->update(lamp("70", 4050));
+    EXPECT_FALSE(lit(Access::chips(d)[1]));
+}
 
 TEST_F(LightDetailView, TemperatureLeavesOnReleaseOnly)
 {

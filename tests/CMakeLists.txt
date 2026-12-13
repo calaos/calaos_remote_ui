@@ -104,6 +104,7 @@ add_executable(widget_tests
     climate_small_widget_test.cpp
     climate_detail_test.cpp
     light_detail_test.cpp
+    light_switch_widget_test.cpp
 
     ${WIDGET_APP_SOURCES}
     ${WIDGET_FONT_SOURCES}
