@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdlib>
 
 namespace lightct
 {
@@ -76,7 +77,7 @@ std::string chipText(const Chip& chip)
 
 bool chipLit(const Chip& chip, int ct)
 {
-    return ct > 0 && ct == chip.kelvin;
+    return ct > 0 && std::abs(ct - chip.kelvin) * 100 <= chip.kelvin;
 }
 
 int clampKelvin(int kelvin, int min, int max)
@@ -114,7 +115,7 @@ std::string tileStatus(const TileInput& in)
 {
     if (!in.on)
         return "Éteinte";
-    std::string ct = in.ct > 0 ? kelvinText(in.ct) : "...";
+    std::string ct = in.ct > 0 ? kelvinText(in.ct) : "--";
     if (in.rgb)
         return in.colorMode == "temp" ? ct : "Couleur";
     return std::to_string(in.brightness) + "% · " + ct;

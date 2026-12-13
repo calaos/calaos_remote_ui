@@ -34,6 +34,7 @@ struct Chip
 std::vector<Chip> chips(int min, int max);
 // "Chaud 2700 K", "Min 3000 K"
 std::string chipText(const Chip& chip);
+// Lit within 1 % of the chip, so a device rounding to its own steps still lights it
 bool chipLit(const Chip& chip, int ct);
 
 int clampKelvin(int kelvin, int min, int max);

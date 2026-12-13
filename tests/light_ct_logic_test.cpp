@@ -49,13 +49,17 @@ TEST(LightCtChips, ChipKindsAndValues)
     EXPECT_EQ(chips[2], (Chip{ChipKind::Max, 5000}));
 }
 
-TEST(LightCtChips, AChipIsLitOnlyOnItsExactValue)
+TEST(LightCtChips, AChipIsLitWithinOnePercentOfItsValue)
 {
     Chip neutral{ChipKind::Neutral, 4000};
     EXPECT_TRUE(lightct::chipLit(neutral, 4000));
-    EXPECT_FALSE(lightct::chipLit(neutral, 4001));
+    EXPECT_TRUE(lightct::chipLit(neutral, 4040));
+    EXPECT_TRUE(lightct::chipLit(neutral, 3960));
+    EXPECT_FALSE(lightct::chipLit(neutral, 4041));
+    EXPECT_FALSE(lightct::chipLit(neutral, 3959));
     EXPECT_FALSE(lightct::chipLit(neutral, 0));
     EXPECT_TRUE(lightct::chipLit(Chip{ChipKind::Max, 3500}, 3500));
+    EXPECT_FALSE(lightct::chipLit(Chip{ChipKind::Max, 3500}, 3536));
 }
 
 TEST(LightCtValues, ClampMidAndText)
@@ -83,7 +87,7 @@ TEST(LightCtValues, TintFollowsTheStopsAndClampsOutside)
 TEST(LightCtTile, DimmerStatus)
 {
     EXPECT_EQ(lightct::tileStatus({.on = true, .brightness = 70, .ct = 3200}), "70% · 3200 K");
-    EXPECT_EQ(lightct::tileStatus({.on = true, .brightness = 70}), "70% · ...");
+    EXPECT_EQ(lightct::tileStatus({.on = true, .brightness = 70}), "70% · --");
     EXPECT_EQ(lightct::tileStatus({.on = false, .brightness = 0, .ct = 3200}), "Éteinte");
 }
 
