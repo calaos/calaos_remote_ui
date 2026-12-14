@@ -196,6 +196,8 @@ void LightSwitchWidget::onStateUpdate(const CalaosProtocol::IoState& state)
     {
         detail_->setTitle(getDisplayName(state));
         detail_->update(state);
+        if (!lastColor_.empty())
+            detail_->rememberColor(lastColor_);
     }
 
     updatingFromServer = false;
@@ -209,9 +211,7 @@ void LightSwitchWidget::onCommandRefused()
 
 void LightSwitchWidget::updateStatus()
 {
-    uint32_t rgb;
-    if (currentState.gui_type == "light_rgb" && currentState.color_mode != "temp" &&
-        lightct::parseColor(currentState.state, &rgb))
+    if (currentState.gui_type == "light_rgb" && lightct::remembersColor(currentState.state, currentState.color_mode))
         lastColor_ = currentState.state;
 
     const bool ct = currentState.hasColorTemp();

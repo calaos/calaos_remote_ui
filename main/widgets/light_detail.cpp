@@ -109,10 +109,7 @@ void LightDetail::update(const CalaosProtocol::IoState& state)
     {
         on_ = lightct::rgbIsOn(state.state);
         brightness_ = on_ ? 100 : 0;
-        uint32_t rgb = 0;
-        // In white mode the state is only the device's approximation of the white
-        if (state.color_mode != "temp" && lightct::parseColor(state.state, &rgb))
-            lastColor_ = state.state;
+        color_ = state.state;
         mode_ = state.color_mode;
     }
     else
@@ -120,6 +117,7 @@ void LightDetail::update(const CalaosProtocol::IoState& state)
         brightness_ = parseBrightness(state, dimmer_);
         on_ = brightness_ > 0;
         mode_.clear();
+        color_.clear();
     }
     const bool ct = state.hasColorTemp();
     ctMin_ = ct ? state.ct_min : 0;
@@ -196,7 +194,7 @@ void LightDetail::buildHeader()
 
     power_ = choiceButton(head, kTarget);
     lv_obj_set_style_min_width(power_, 96, 0);
-    powerLabel_ = label(power_, &roboto_regular_24, theme_color_white, "Off");
+    powerLabel_ = label(power_, &roboto_regular_24, theme_color_white, "Éteinte");
     addControl(headBindings_, power_, Op::Power);
 }
 
@@ -311,6 +309,9 @@ LightDetail::SliderView LightDetail::slider(lv_obj_t* parent, const char* name, 
         lv_obj_set_style_bg_grad_color(s, lv_color_hex(lightct::whiteTint(min)), LV_PART_MAIN);
         lv_obj_set_style_bg_grad_dir(s, LV_GRAD_DIR_VER, LV_PART_MAIN);
         lv_obj_set_style_bg_color(s, theme_color_black, LV_PART_KNOB);
+        // At both bounds the dark bar sits on the page background: the outline keeps it visible
+        lv_obj_set_style_border_color(s, theme_color_white, LV_PART_KNOB);
+        lv_obj_set_style_border_width(s, 1, LV_PART_KNOB);
     }
     else
     {
@@ -400,7 +401,7 @@ void LightDetail::buildChips(lv_obj_t* parent)
 
 void LightDetail::refresh()
 {
-    setText(powerLabel_, on_ ? "On" : "Off");
+    setText(powerLabel_, on_ ? "Allumée" : "Éteinte");
     setChoiceActive(power_, on_);
     refreshMode();
     refreshBrightness();
@@ -418,8 +419,6 @@ void LightDetail::refreshMode()
     // The segment follows the server's mode, never the tap
     setChoiceActive(colorButton_, mode_ == "color");
     setChoiceActive(whiteButton_, mode_ == "temp");
-    // Opened in white mode with no colour seen since boot: nothing to go back to
-    setEnabled(colorButton_, mode_ == "color" || !lastColor_.empty());
 
     // The shape tells the mode apart, not only the colour
     uint32_t rgb = 0;
@@ -427,7 +426,7 @@ void LightDetail::refreshMode()
     {
         lv_obj_set_style_radius(modeDot_, LV_RADIUS_CIRCLE, 0);
         lv_obj_set_style_border_width(modeDot_, 2, 0);
-        lv_obj_set_style_bg_color(modeDot_, lightct::parseColor(lastColor_, &rgb) ? lv_color_hex(rgb) : theme_color_dim,
+        lv_obj_set_style_bg_color(modeDot_, lightct::parseColor(color_, &rgb) ? lv_color_hex(rgb) : theme_color_dim,
                                   0);
     }
     else
@@ -531,12 +530,7 @@ void LightDetail::handle(Op op, int value)
         case Op::Color:
             if (mode_ == "color")
                 return;
-            if (lastColor_.empty())
-            {
-                ESP_LOGW(TAG, "No colour known to go back to");
-                return;
-            }
-            send(lastColor_);
+            send(lightct::colorToRestore(lastColor_, color_));
             return;
         case Op::White:
         {

@@ -37,7 +37,7 @@ public:
 
     void update(const CalaosProtocol::IoState& state);
     void setTitle(const std::string& title);
-    // The colour the Couleur button goes back to, until the server shows another
+    // The colour the Couleur button goes back to, kept by the tile across openings
     void rememberColor(const std::string& color);
     void refused();
 
@@ -110,8 +110,9 @@ private:
     int ct_ = 0;
     int ctMin_ = 0;
     int ctMax_ = 0;
-    // RGB only: the server's "color"/"temp", and the colour to go back to
+    // RGB only: the server's "color"/"temp", its state and the colour to go back to
     std::string mode_;
+    std::string color_;
     std::string lastColor_;
 
     // A released slider's value, until the server echoes it

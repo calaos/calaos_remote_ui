@@ -83,7 +83,7 @@ private:
     std::unique_ptr<LightDetail> detail_;
     // The view hid itself and waits to be destroyed
     bool closing_ = false;
-    // Last colour shown, so the detail can leave white mode for it
+    // Last colour set in colour mode; the detail gets it from here only
     std::string lastColor_;
     // The release that ends a long press must not toggle the light as well
     bool longPressed_ = false;

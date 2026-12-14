@@ -62,5 +62,10 @@ std::string tileStatus(const TileInput& in);
 bool rgbIsOn(const std::string& state);
 // "#RRGGBB" to 0xRRGGBB; false for anything else
 bool parseColor(const std::string& state, uint32_t* rgb);
+// Only a colour set in colour mode is worth going back to: in white mode, or before
+// the mode is known, the state is the device's approximation of the white.
+bool remembersColor(const std::string& state, const std::string& colorMode);
+// What the Couleur button sends: the remembered colour, else the current one, else white
+std::string colorToRestore(const std::string& remembered, const std::string& state);
 
 }

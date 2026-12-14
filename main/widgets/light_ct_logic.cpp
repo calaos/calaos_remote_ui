@@ -150,4 +150,20 @@ bool parseColor(const std::string& state, uint32_t* rgb)
     return true;
 }
 
+bool remembersColor(const std::string& state, const std::string& colorMode)
+{
+    uint32_t rgb = 0;
+    return colorMode == "color" && parseColor(state, &rgb) && rgb != 0;
+}
+
+std::string colorToRestore(const std::string& remembered, const std::string& state)
+{
+    if (!remembered.empty())
+        return remembered;
+    uint32_t rgb = 0;
+    if (parseColor(state, &rgb) && rgb != 0)
+        return state;
+    return "#ffffff";
+}
+
 }

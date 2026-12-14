@@ -131,3 +131,20 @@ TEST(LightCtTile, RgbOnOff)
     EXPECT_TRUE(lightct::rgbIsOn("#ff8800"));
     EXPECT_TRUE(lightct::rgbIsOn("true"));
 }
+
+TEST(LightCtColour, OnlyAColourSetInColourModeIsRemembered)
+{
+    EXPECT_TRUE(lightct::remembersColor("#ff8800", "color"));
+    EXPECT_FALSE(lightct::remembersColor("#fff0dc", "temp"));
+    EXPECT_FALSE(lightct::remembersColor("#fff0dc", ""));
+    EXPECT_FALSE(lightct::remembersColor("#000000", "color"));
+    EXPECT_FALSE(lightct::remembersColor("0", "color"));
+}
+
+TEST(LightCtColour, ColourToRestore)
+{
+    EXPECT_EQ(lightct::colorToRestore("#00ff00", "#fff0dc"), "#00ff00");
+    EXPECT_EQ(lightct::colorToRestore("", "#fff0dc"), "#fff0dc");
+    EXPECT_EQ(lightct::colorToRestore("", "#000000"), "#ffffff");
+    EXPECT_EQ(lightct::colorToRestore("", "0"), "#ffffff");
+}

@@ -58,6 +58,17 @@ void back()
     lv_obj_send_event(button, LV_EVENT_CLICKED, nullptr);
 }
 
+lv_obj_t* colourButton()
+{
+    lv_obj_t* colour = nullptr;
+    visit(lv_layer_top(), [&](lv_obj_t* o)
+    {
+        if (!colour && lv_obj_check_type(o, &lv_label_class) && std::string(lv_label_get_text(o)) == "Couleur")
+            colour = lv_obj_get_parent(o);
+    });
+    return colour;
+}
+
 int scheduled = 0;
 
 lv_result_t countClose(lv_async_cb_t cb, void* self)
@@ -191,17 +202,60 @@ TEST_F(LightTile, TheDetailGoesBackToTheColourSeenBeforeWhite)
     longPress(*w);
     ASSERT_NE(Access::detail(*w), nullptr);
 
-    lv_obj_t* colour = nullptr;
-    visit(lv_layer_top(), [&](lv_obj_t* o)
-    {
-        if (!colour && lv_obj_check_type(o, &lv_label_class) && std::string(lv_label_get_text(o)) == "Couleur")
-            colour = lv_obj_get_parent(o);
-    });
+    lv_obj_t* colour = colourButton();
     ASSERT_NE(colour, nullptr);
     EXPECT_FALSE(lv_obj_has_state(colour, LV_STATE_DISABLED));
     lv_obj_send_event(colour, LV_EVENT_CLICKED, nullptr);
     ASSERT_EQ(out.sent.size(), 1u);
     EXPECT_EQ(out.command(0), "#ff8800");
+}
+
+// Boot order: the page builds the tiles, then io_states (no mode yet), then io_color_temp
+TEST_F(LightTile, AWhiteSeenBeforeTheModeIsNotRemembered)
+{
+    Outbox out;
+    auto w = placeAs("LightSwitch", "lt_boot", 1, 1);
+    receive(CalaosProtocol::MSG_IO_STATES,
+            {{"lt_boot", {{"state", "#fff0dc"}, {"gui_type", "light_rgb"}, {"name", "Salon"}}}});
+    receive(CalaosProtocol::MSG_IO_COLOR_TEMP,
+            {{"lt_boot", {{"color_temp", 3200}, {"color_temp_min", 2200}, {"color_temp_max", 6500},
+                          {"color_mode", "temp"}}}});
+    receive(CalaosProtocol::MSG_EVENT, {{"type_str", "io_changed"},
+                                        {"data", {{"id", "lt_boot"}, {"state", "#ffe0c0"}, {"color_mode", "temp"}}}});
+    longPress(*w);
+    ASSERT_NE(Access::detail(*w), nullptr);
+    lv_obj_t* colour = colourButton();
+    ASSERT_NE(colour, nullptr);
+    lv_obj_send_event(colour, LV_EVENT_CLICKED, nullptr);
+    ASSERT_EQ(out.sent.size(), 1u);
+    EXPECT_EQ(out.command(0), "#ffe0c0");
+}
+
+TEST_F(LightTile, AnOpenDetailLearnsAColourSetMeanwhile)
+{
+    lamp("lt_live", "#fff0dc", 3200, "light_rgb", "temp");
+    Outbox out;
+    auto w = placeAs("LightSwitch", "lt_live", 1, 1);
+    longPress(*w);
+    ASSERT_NE(Access::detail(*w), nullptr);
+    receive(CalaosProtocol::MSG_EVENT, {{"type_str", "io_changed"},
+                                        {"data", {{"id", "lt_live"}, {"state", "#00ff00"}, {"color_mode", "color"}}}});
+    receive(CalaosProtocol::MSG_EVENT, {{"type_str", "io_changed"},
+                                        {"data", {{"id", "lt_live"}, {"state", "#ffe0c0"}, {"color_mode", "temp"}}}});
+    lv_obj_send_event(colourButton(), LV_EVENT_CLICKED, nullptr);
+    ASSERT_EQ(out.sent.size(), 1u);
+    EXPECT_EQ(out.command(0), "#00ff00");
+}
+
+TEST_F(LightTile, AWideRgbTileWithoutColourTemperatureSaysItIsOn)
+{
+    receive(CalaosProtocol::MSG_IO_STATES,
+            {{"lt_wide_rgb_plain", {{"state", "#ff8800"}, {"gui_type", "light_rgb"}, {"name", "Salon"}}}});
+    auto w = placeAs("LightSwitch", "lt_wide_rgb_plain", 2, 1);
+    EXPECT_TRUE(showsText(w->get(), "Allumée"));
+    receive(CalaosProtocol::MSG_IO_STATES,
+            {{"lt_wide_rgb_plain", {{"state", "0"}, {"gui_type", "light_rgb"}, {"name", "Salon"}}}});
+    EXPECT_TRUE(showsText(w->get(), "Éteinte"));
 }
 
 TEST_F(LightTile, FitsEveryPanel)
@@ -277,13 +331,13 @@ TEST_F(LightTile, AWideTileWithoutColourTemperatureKeepsItsText)
     auto w = placeAs("LightSwitch", "lt_wide_plain", 2, 1);
     EXPECT_TRUE(showsText(w->get(), "70%"));
     plainLamp("lt_wide_plain", "0");
-    EXPECT_TRUE(showsText(w->get(), "Off"));
+    EXPECT_TRUE(showsText(w->get(), "Éteinte"));
 }
 
 TEST_F(LightTile, WideTilesFitEveryPanel)
 {
     const Screen screens[] = {{"720x720", 720, 720, kSquare}, {"800x480", 800, 480, kLandscape},
-                              {"1280x800", 1280, 800, kTall}};
+                              {"1280x800", 1280, 800, kTall}, {"1280x720", 1280, 720, {213, 240}}};
     lamp("lt_wfit", "70");
     lamp("lt_wfit_off", "0");
     lamp("lt_wfit_rgb", "#ff8800", 3200, "light_rgb", "color");
@@ -311,6 +365,31 @@ TEST_F(LightTile, WideTilesFitEveryPanel)
         }
         EXPECT_TRUE(showsText(tiles[0]->get(), "70% · 3200 K")) << s.name;
         shootScreen(std::string("light_tile_wide_") + s.name);
+    }
+}
+
+TEST_F(LightTile, WideUnknownTilesFitEveryPanel)
+{
+    const Screen screens[] = {{"720x720", 720, 720, kSquare}, {"800x480", 800, 480, kLandscape},
+                              {"1280x800", 1280, 800, kTall}, {"1280x720", 1280, 720, {213, 240}}};
+    lamp("lt_wunk", "70", 0);
+    lamp("lt_wunk_rgb", "#ff8800", 0, "light_rgb", "");
+    for (const Screen& s : screens)
+    {
+        headless::resize(s.w, s.h);
+        lv_obj_set_style_bg_color(headless::screen(), lv_color_make(0x17, 0x17, 0x17), 0);
+        auto unknown = placeAs("LightSwitch", "lt_wunk", 2, 1, s.cell, 0, 0);
+        auto rgb = placeAs("LightSwitch", "lt_wunk_rgb", 2, 1, s.cell, 0, 1);
+        for (CalaosWidget* w : {unknown.get(), rgb.get()})
+        {
+            lv_area_t cell;
+            lv_obj_get_coords(w->get(), &cell);
+            for (const std::string& o : overflows(w->get(), cell))
+                ADD_FAILURE() << s.name << ": " << o;
+        }
+        EXPECT_TRUE(showsText(unknown->get(), "70% · --")) << s.name;
+        EXPECT_TRUE(showsText(rgb->get(), "--")) << s.name;
+        shootScreen(std::string("light_tile_wide_unknown_") + s.name);
     }
 }
 

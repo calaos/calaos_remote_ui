@@ -114,7 +114,7 @@ void LightSwitchWideWidget::createUI()
 
     // State label
     stateLabel = lv_label_create(textContainer);
-    lv_label_set_text(stateLabel, "Off");
+    lv_label_set_text(stateLabel, "Éteinte");
     lv_obj_set_style_text_font(stateLabel, &roboto_regular_22, 0);
     lv_obj_set_style_text_color(stateLabel, theme_color_white, 0);
     lv_obj_add_flag(stateLabel, LV_OBJ_FLAG_EVENT_BUBBLE);
@@ -239,7 +239,7 @@ void LightSwitchWideWidget::updateStateLabel(bool isOn, int brightness)
     }
     else if (!isOn)
     {
-        lv_label_set_text(stateLabel, "Off");
+        lv_label_set_text(stateLabel, "Éteinte");
     }
     else if (isDimmer())
     {
@@ -249,7 +249,7 @@ void LightSwitchWideWidget::updateStateLabel(bool isOn, int brightness)
     }
     else
     {
-        lv_label_set_text(stateLabel, "On");
+        lv_label_set_text(stateLabel, "Allumée");
     }
 }
 

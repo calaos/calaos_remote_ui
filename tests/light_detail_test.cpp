@@ -125,7 +125,7 @@ TEST_P(LightDetailSizes, FitsWithTargetsOfAtLeast44Pixels)
     lv_obj_t* overlay = Access::overlay(d);
 
     EXPECT_TRUE(text("Salon"));
-    EXPECT_TRUE(text("On"));
+    EXPECT_TRUE(text("Allumée"));
     EXPECT_TRUE(text("70%"));
     EXPECT_TRUE(text("3200 K"));
     EXPECT_TRUE(text("Lum."));
@@ -222,7 +222,7 @@ protected:
 TEST_P(LightDetailStateSizes, OffLampKeepsItsControls)
 {
     show(lamp("0", 3200));
-    EXPECT_TRUE(text("Off"));
+    EXPECT_TRUE(text("Éteinte"));
     EXPECT_TRUE(text("0%"));
     EXPECT_TRUE(text("3200 K"));
     shootScreen("light_detail_off_" + size());
@@ -307,12 +307,10 @@ TEST_F(LightDetailView, WhiteWithoutAKnownTemperatureAsksForTheMiddle)
     EXPECT_EQ(sent_[0], "set_ct 4350");
 }
 
-TEST_F(LightDetailView, ColourGoesBackToTheLastColour)
+TEST_F(LightDetailView, ColourGoesBackToTheRememberedColour)
 {
-    LightDetail& d = open(rgbLamp("#ff8800", "color"));
-    view_->update(rgbLamp("#00ff00", "color"));
-    // In white mode the state is only the device's approximation of the white
-    view_->update(rgbLamp("#fff0dc", "temp"));
+    LightDetail& d = open(rgbLamp("#fff0dc", "temp"));
+    d.rememberColor("#00ff00");
     lv_obj_send_event(Access::colorButton(d), LV_EVENT_CLICKED, nullptr);
     ASSERT_EQ(sent_.size(), 1u);
     EXPECT_EQ(sent_[0], "#00ff00");
@@ -322,23 +320,33 @@ TEST_F(LightDetailView, ColourGoesBackToTheLastColour)
     EXPECT_EQ(sent_.size(), 1u);
 }
 
-TEST_F(LightDetailView, NoColourKnownSendsNothing)
+// The tile is the only memory: a colour seen by the detail alone is not remembered
+TEST_F(LightDetailView, TheDetailRemembersNoColourByItself)
 {
-    LightDetail& d = open(rgbLamp("0", "temp"));
-    EXPECT_TRUE(text("Off"));
-    EXPECT_TRUE(lv_obj_has_state(Access::colorButton(d), LV_STATE_DISABLED));
+    LightDetail& d = open(rgbLamp("#00ff00", "color"));
+    view_->update(rgbLamp("#ffe0c0", "temp"));
     lv_obj_send_event(Access::colorButton(d), LV_EVENT_CLICKED, nullptr);
-    EXPECT_TRUE(sent_.empty());
+    ASSERT_EQ(sent_.size(), 1u);
+    EXPECT_EQ(sent_[0], "#ffe0c0");
 }
 
-TEST_F(LightDetailView, ARememberedColourEnablesTheColourButton)
+TEST_F(LightDetailView, WithoutARememberedColourColourSendsTheCurrentOne)
 {
-    LightDetail& d = open(rgbLamp("0", "temp"));
-    d.rememberColor("#00ff00");
+    LightDetail& d = open(rgbLamp("#fff0dc", "temp"));
     EXPECT_FALSE(lv_obj_has_state(Access::colorButton(d), LV_STATE_DISABLED));
     lv_obj_send_event(Access::colorButton(d), LV_EVENT_CLICKED, nullptr);
     ASSERT_EQ(sent_.size(), 1u);
-    EXPECT_EQ(sent_[0], "#00ff00");
+    EXPECT_EQ(sent_[0], "#fff0dc");
+}
+
+TEST_F(LightDetailView, OffWithoutAnyColourColourSendsWhite)
+{
+    LightDetail& d = open(rgbLamp("0", "temp"));
+    EXPECT_TRUE(text("Éteinte"));
+    EXPECT_FALSE(lv_obj_has_state(Access::colorButton(d), LV_STATE_DISABLED));
+    lv_obj_send_event(Access::colorButton(d), LV_EVENT_CLICKED, nullptr);
+    ASSERT_EQ(sent_.size(), 1u);
+    EXPECT_EQ(sent_[0], "#ffffff");
 }
 
 TEST_F(LightDetailView, TheKnobStaysInsideTheRailAtBothBounds)
@@ -354,6 +362,8 @@ TEST_F(LightDetailView, TheKnobStaysInsideTheRailAtBothBounds)
             const lv_area_t& knob = reinterpret_cast<lv_slider_t*>(s)->right_knob_area;
             EXPECT_GE(knob.y1, rail.y1) << v;
             EXPECT_LE(knob.y2, rail.y2) << v;
+            if (s == Access::temperature(d))
+                shootScreen(std::string("light_detail_knob_temp_") + (v == lv_slider_get_min_value(s) ? "min" : "max"));
         }
     }
 }
@@ -369,7 +379,7 @@ TEST_F(LightDetailView, AnUnknownModeKeepsTheTemperatureControls)
 TEST_F(LightDetailView, AnRgbLampIsOnWithAColour)
 {
     open(rgbLamp("#ff8800", "temp"));
-    EXPECT_TRUE(text("On"));
+    EXPECT_TRUE(text("Allumée"));
     lv_obj_send_event(Access::power(*view_), LV_EVENT_CLICKED, nullptr);
     ASSERT_EQ(sent_.size(), 1u);
     EXPECT_EQ(sent_[0], "false");
@@ -522,7 +532,7 @@ TEST_F(LightDetailView, UnknownTemperatureShowsTheSkeletonAndKeepsChipsActive)
 TEST_F(LightDetailView, AnOffLampKeepsItsControls)
 {
     LightDetail& d = open(lamp("0", 3200));
-    EXPECT_TRUE(text("Off"));
+    EXPECT_TRUE(text("Éteinte"));
     EXPECT_TRUE(text("0%"));
     EXPECT_TRUE(text("3200 K"));
 
@@ -539,10 +549,10 @@ TEST_F(LightDetailView, PowerAsksTheOppositeAndWaitsForTheEcho)
     lv_obj_send_event(Access::power(d), LV_EVENT_CLICKED, nullptr);
     ASSERT_EQ(sent_.size(), 1u);
     EXPECT_EQ(sent_[0], "false");
-    EXPECT_TRUE(text("On"));
+    EXPECT_TRUE(text("Allumée"));
 
     view_->update(lamp("0"));
-    EXPECT_TRUE(text("Off"));
+    EXPECT_TRUE(text("Éteinte"));
     lv_obj_send_event(Access::power(d), LV_EVENT_CLICKED, nullptr);
     EXPECT_EQ(sent_.back(), "true");
 }
