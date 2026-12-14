@@ -138,4 +138,35 @@ bool rgbIsOn(const std::string& state)
     return !state.empty() && state != "0" && state != "false";
 }
 
+bool parseColor(const std::string& state, uint32_t* rgb)
+{
+    if (state.size() != 7 || state[0] != '#')
+        return false;
+    char* end = nullptr;
+    const unsigned long v = std::strtoul(state.c_str() + 1, &end, 16);
+    if (end != state.c_str() + state.size())
+        return false;
+    *rgb = static_cast<uint32_t>(v);
+    return true;
+}
+
+bool remembersColor(const std::string& state, const std::string& colorMode)
+{
+    uint32_t rgb = 0;
+    return colorMode == "color" && parseColor(state, &rgb) && rgb != 0;
+}
+
+std::string colorToRestore(const std::string& remembered, const std::string& state)
+{
+    uint32_t rgb = 0;
+    const bool parsed = parseColor(state, &rgb);
+    if (!rgbIsOn(state) || (parsed && rgb == 0))
+        return "#000000";
+    if (!remembered.empty())
+        return remembered;
+    if (parsed)
+        return state;
+    return "#ffffff";
+}
+
 }

@@ -237,3 +237,35 @@ TEST(InternalRam, StoringAndRebuildingPagesFromBigConfigAllocatesNothingOutsideT
     EXPECT_GT(external, static_cast<long>(lastConfigJson.size()));
     EXPECT_EQ(internal, 0);
 }
+
+// Sent right after io_states for every light with a colour temperature: same
+// DOM-in-place path, which must stay in the external RAM scope as well.
+TEST(InternalRam, ParsingColorTempBatchAllocatesNothingOutsideTheExternalRamScope)
+{
+    EventProbe& probe = EventProbe::instance();
+    CalaosWebSocketManager mgr;
+    nlohmann::json lights = nlohmann::json::object();
+    for (int i = 0; i < 15; i++)
+        lights["prod_io_" + std::to_string(i)] = {
+            {"color_temp", 2700 + 100 * i}, {"color_temp_min", 2200}, {"color_temp_max", 6500}};
+    const WebSocketMessage msg(
+        nlohmann::json{{"msg", CalaosProtocol::MSG_IO_COLOR_TEMP}, {"data", lights}}.dump());
+
+    long internal = 0;
+    long external = 0;
+    {
+        InternalRamMeter meter;
+        CalaosWebSocketManagerTestAccess::onMessage(mgr, msg);
+        internal = internalPeak;
+        external = externalTotal;
+    }
+    auto events = probe.settle();
+
+    const auto* batch = firstData<IoStatesReceivedData>(events, AppEventType::IoStatesReceived);
+    ASSERT_NE(batch, nullptr);
+    EXPECT_EQ(batch->ioStates.size(), 15u);
+    RecordProperty("message_bytes", static_cast<int>(msg.data.size()));
+    RecordProperty("internal_peak_bytes", static_cast<int>(internal));
+    EXPECT_GT(external, static_cast<long>(msg.data.size()));
+    EXPECT_EQ(internal, 0);
+}

@@ -1,6 +1,7 @@
 #include "light_switch_wide_widget.h"
 #include "../theme.h"
 #include "logging.h"
+#include "light_ct_logic.h"
 #include "../image_sequence_animator.h"
 #include "images_generated.h"
 
@@ -113,7 +114,7 @@ void LightSwitchWideWidget::createUI()
 
     // State label
     stateLabel = lv_label_create(textContainer);
-    lv_label_set_text(stateLabel, "Off");
+    lv_label_set_text(stateLabel, "Éteinte");
     lv_obj_set_style_text_font(stateLabel, &roboto_regular_22, 0);
     lv_obj_set_style_text_color(stateLabel, theme_color_white, 0);
     lv_obj_add_flag(stateLabel, LV_OBJ_FLAG_EVENT_BUBBLE);
@@ -176,6 +177,8 @@ bool LightSwitchWideWidget::parseIsOn(const std::string& stateStr) const
             return false;
         }
     }
+    if (currentState.gui_type == "light_rgb")
+        return lightct::rgbIsOn(stateStr);
     return (stateStr == "true");
 }
 
@@ -224,9 +227,19 @@ void LightSwitchWideWidget::updateVisualState(bool isOn)
 
 void LightSwitchWideWidget::updateStateLabel(bool isOn, int brightness)
 {
-    if (!isOn)
+    if (currentState.hasColorTemp())
     {
-        lv_label_set_text(stateLabel, "Off");
+        lightct::TileInput in;
+        in.on = isOn;
+        in.rgb = currentState.gui_type == "light_rgb";
+        in.brightness = brightness;
+        in.ct = currentState.ct;
+        in.colorMode = currentState.color_mode;
+        lv_label_set_text(stateLabel, lightct::tileStatus(in).c_str());
+    }
+    else if (!isOn)
+    {
+        lv_label_set_text(stateLabel, "Éteinte");
     }
     else if (isDimmer())
     {
@@ -236,7 +249,7 @@ void LightSwitchWideWidget::updateStateLabel(bool isOn, int brightness)
     }
     else
     {
-        lv_label_set_text(stateLabel, "On");
+        lv_label_set_text(stateLabel, "Allumée");
     }
 }
 

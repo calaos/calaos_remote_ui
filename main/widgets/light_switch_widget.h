@@ -70,12 +70,21 @@ private:
     void openDetail();
     void detailClosed();
     static void closeCb(void* self);
+    void dropDetail();
+
+    using ScheduleClose = lv_result_t (*)(lv_async_cb_t, void*);
+    // lv_async_call, replaced in tests to fail as it does when out of memory
+    static ScheduleClose scheduleClose;
 
     // UI elements
     lv_obj_t* iconImage;    // Animated icon image
     lv_obj_t* nameLabel;    // IO name
     lv_obj_t* statusLabel = nullptr;
     std::unique_ptr<LightDetail> detail_;
+    // The view hid itself and waits to be destroyed
+    bool closing_ = false;
+    // Last colour set in colour mode; the detail gets it from here only
+    std::string lastColor_;
     // The release that ends a long press must not toggle the light as well
     bool longPressed_ = false;
     std::unique_ptr<ImageSequenceAnimator> lightAnimator;

@@ -131,3 +131,29 @@ TEST(LightCtTile, RgbOnOff)
     EXPECT_TRUE(lightct::rgbIsOn("#ff8800"));
     EXPECT_TRUE(lightct::rgbIsOn("true"));
 }
+
+TEST(LightCtColour, OnlyAColourSetInColourModeIsRemembered)
+{
+    EXPECT_TRUE(lightct::remembersColor("#ff8800", "color"));
+    EXPECT_FALSE(lightct::remembersColor("#fff0dc", "temp"));
+    EXPECT_FALSE(lightct::remembersColor("#fff0dc", ""));
+    EXPECT_FALSE(lightct::remembersColor("#000000", "color"));
+    EXPECT_FALSE(lightct::remembersColor("0", "color"));
+}
+
+TEST(LightCtColour, ColourToRestore)
+{
+    EXPECT_EQ(lightct::colorToRestore("#00ff00", "#fff0dc"), "#00ff00");
+    EXPECT_EQ(lightct::colorToRestore("", "#fff0dc"), "#fff0dc");
+    // An on lamp whose state reads as no colour still gets one
+    EXPECT_EQ(lightct::colorToRestore("", "true"), "#ffffff");
+}
+
+// As web and mobile: Couleur on an off lamp sends black, so the lamp stays off
+TEST(LightCtColour, ColourOnAnOffLampSendsBlack)
+{
+    EXPECT_EQ(lightct::colorToRestore("", "0"), "#000000");
+    EXPECT_EQ(lightct::colorToRestore("", "false"), "#000000");
+    EXPECT_EQ(lightct::colorToRestore("", "#000000"), "#000000");
+    EXPECT_EQ(lightct::colorToRestore("#00ff00", "0"), "#000000");
+}

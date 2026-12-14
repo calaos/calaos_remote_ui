@@ -196,6 +196,8 @@ void LightSwitchWidget::onStateUpdate(const CalaosProtocol::IoState& state)
     {
         detail_->setTitle(getDisplayName(state));
         detail_->update(state);
+        if (!lastColor_.empty())
+            detail_->rememberColor(lastColor_);
     }
 
     updatingFromServer = false;
@@ -209,6 +211,9 @@ void LightSwitchWidget::onCommandRefused()
 
 void LightSwitchWidget::updateStatus()
 {
+    if (currentState.gui_type == "light_rgb" && lightct::remembersColor(currentState.state, currentState.color_mode))
+        lastColor_ = currentState.state;
+
     const bool ct = currentState.hasColorTemp();
     if (ct)
     {
@@ -233,6 +238,8 @@ void LightSwitchWidget::updateStatus()
 
 void LightSwitchWidget::openDetail()
 {
+    if (closing_)
+        dropDetail();
     if (detail_)
         return;
 
@@ -248,17 +255,33 @@ void LightSwitchWidget::openDetail()
 
     detail_ = std::make_unique<LightDetail>(getDisplayName(), host);
     detail_->update(currentState);
+    if (!lastColor_.empty())
+        detail_->rememberColor(lastColor_);
 }
+
+LightSwitchWidget::ScheduleClose LightSwitchWidget::scheduleClose = lv_async_call;
 
 void LightSwitchWidget::detailClosed()
 {
-    // The back button is part of the view: it cannot be destroyed under its own click
-    lv_async_call(closeCb, this);
+    if (closing_)
+        return;
+    closing_ = true;
+    // The back button is part of the view: it cannot be destroyed under its own click.
+    // Unscheduled, the hidden view stays until the next long press drops it.
+    if (scheduleClose(closeCb, this) != LV_RESULT_OK)
+        ESP_LOGW(TAG, "Light detail of %s not freed until reopened", config.io_id.c_str());
 }
 
 void LightSwitchWidget::closeCb(void* self)
 {
-    static_cast<LightSwitchWidget*>(self)->detail_.reset();
+    static_cast<LightSwitchWidget*>(self)->dropDetail();
+}
+
+void LightSwitchWidget::dropDetail()
+{
+    lv_async_call_cancel(closeCb, this);
+    detail_.reset();
+    closing_ = false;
 }
 
 bool LightSwitchWidget::parseIsOn(const std::string& stateStr) const

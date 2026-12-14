@@ -60,5 +60,13 @@ std::string tileStatus(const TileInput& in);
 
 // RGB lights: "0" (or "false") is off, "#RRGGBB" is on
 bool rgbIsOn(const std::string& state);
+// "#RRGGBB" to 0xRRGGBB; false for anything else
+bool parseColor(const std::string& state, uint32_t* rgb);
+// Only a colour set in colour mode is worth going back to: in white mode, or before
+// the mode is known, the state is the device's approximation of the white.
+bool remembersColor(const std::string& state, const std::string& colorMode);
+// What the Couleur button sends. Off lamp: black, so it switches mode and stays off (as web
+// and mobile). On lamp: the remembered colour, else the current one, else white.
+std::string colorToRestore(const std::string& remembered, const std::string& state);
 
 }
