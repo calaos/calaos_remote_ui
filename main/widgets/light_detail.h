@@ -37,6 +37,8 @@ public:
 
     void update(const CalaosProtocol::IoState& state);
     void setTitle(const std::string& title);
+    // The colour the Couleur button goes back to, until the server shows another
+    void rememberColor(const std::string& color);
     void refused();
 
 private:

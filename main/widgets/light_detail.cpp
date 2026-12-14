@@ -40,18 +40,6 @@ int parseBrightness(const CalaosProtocol::IoState& state, bool dimmer)
     return static_cast<int>(std::clamp(v, 0L, 100L));
 }
 
-bool parseColor(const std::string& state, uint32_t* rgb)
-{
-    if (state.size() != 7 || state[0] != '#')
-        return false;
-    char* end = nullptr;
-    const unsigned long v = std::strtoul(state.c_str() + 1, &end, 16);
-    if (end != state.c_str() + state.size())
-        return false;
-    *rgb = static_cast<uint32_t>(v);
-    return true;
-}
-
 } // namespace
 
 LightDetail::LightDetail(const std::string& title, Host host):
@@ -98,6 +86,15 @@ LightDetail::~LightDetail()
         lv_obj_delete(overlay_);
 }
 
+void LightDetail::rememberColor(const std::string& color)
+{
+    uint32_t rgb = 0;
+    if (!lightct::parseColor(color, &rgb))
+        return;
+    lastColor_ = color;
+    refreshMode();
+}
+
 void LightDetail::setTitle(const std::string& title)
 {
     title_ = title;
@@ -114,7 +111,7 @@ void LightDetail::update(const CalaosProtocol::IoState& state)
         brightness_ = on_ ? 100 : 0;
         uint32_t rgb = 0;
         // In white mode the state is only the device's approximation of the white
-        if (state.color_mode != "temp" && parseColor(state.state, &rgb))
+        if (state.color_mode != "temp" && lightct::parseColor(state.state, &rgb))
             lastColor_ = state.state;
         mode_ = state.color_mode;
     }
@@ -332,6 +329,10 @@ LightDetail::SliderView LightDetail::slider(lv_obj_t* parent, const char* name, 
     lv_obj_set_style_pad_bottom(s, flatten, LV_PART_KNOB);
     lv_obj_set_style_pad_left(s, 4, LV_PART_KNOB);
     lv_obj_set_style_pad_right(s, 4, LV_PART_KNOB);
+    // The knob is centred on the end of the range: without this inset the rail clips its
+    // outer half at both bounds
+    lv_obj_set_style_pad_top(s, kKnobBar / 2, LV_PART_MAIN);
+    lv_obj_set_style_pad_bottom(s, kKnobBar / 2, LV_PART_MAIN);
     lv_obj_add_event_cb(s, sliderCb, LV_EVENT_VALUE_CHANGED, this);
     lv_obj_add_event_cb(s, sliderCb, LV_EVENT_RELEASED, this);
     lv_obj_add_event_cb(s, sliderCb, LV_EVENT_PRESS_LOST, this);
@@ -417,6 +418,8 @@ void LightDetail::refreshMode()
     // The segment follows the server's mode, never the tap
     setChoiceActive(colorButton_, mode_ == "color");
     setChoiceActive(whiteButton_, mode_ == "temp");
+    // Opened in white mode with no colour seen since boot: nothing to go back to
+    setEnabled(colorButton_, mode_ == "color" || !lastColor_.empty());
 
     // The shape tells the mode apart, not only the colour
     uint32_t rgb = 0;
@@ -424,7 +427,7 @@ void LightDetail::refreshMode()
     {
         lv_obj_set_style_radius(modeDot_, LV_RADIUS_CIRCLE, 0);
         lv_obj_set_style_border_width(modeDot_, 2, 0);
-        lv_obj_set_style_bg_color(modeDot_, parseColor(lastColor_, &rgb) ? lv_color_hex(rgb) : theme_color_dim,
+        lv_obj_set_style_bg_color(modeDot_, lightct::parseColor(lastColor_, &rgb) ? lv_color_hex(rgb) : theme_color_dim,
                                   0);
     }
     else

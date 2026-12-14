@@ -2,11 +2,14 @@
 #include "theme.h"
 #include "widgets/light_switch_widget.h"
 
+#include <algorithm>
+
 using namespace climatefx;
 
 struct LightSwitchWidgetTestAccess
 {
     static LightDetail* detail(CalaosWidget& w) { return static_cast<LightSwitchWidget&>(w).detail_.get(); }
+    static void scheduleCloseWith(LightSwitchWidget::ScheduleClose fn) { LightSwitchWidget::scheduleClose = fn; }
 };
 
 using Access = LightSwitchWidgetTestAccess;
@@ -40,10 +43,44 @@ void longPress(CalaosWidget& w)
     lv_obj_send_event(w.get(), LV_EVENT_CLICKED, nullptr);
 }
 
+// Clicks the back button even once the view hid itself: a second click must be harmless
+void back()
+{
+    lv_obj_t* title = nullptr;
+    visit(lv_layer_top(), [&](lv_obj_t* o)
+    {
+        if (!title && lv_obj_check_type(o, &lv_label_class) && std::string(lv_label_get_text(o)) == "Salon")
+            title = o;
+    });
+    ASSERT_NE(title, nullptr);
+    // The back button opens the header, before the title
+    lv_obj_t* button = lv_obj_get_child(lv_obj_get_parent(title), 0);
+    lv_obj_send_event(button, LV_EVENT_CLICKED, nullptr);
+}
+
+int scheduled = 0;
+
+lv_result_t countClose(lv_async_cb_t cb, void* self)
+{
+    scheduled++;
+    return lv_async_call(cb, self);
+}
+
+lv_result_t refuseClose(lv_async_cb_t, void*)
+{
+    scheduled++;
+    return LV_RESULT_INVALID;
+}
+
 class LightTile: public ::testing::Test
 {
 protected:
-    void SetUp() override { headless::resize(720, 720); }
+    void SetUp() override
+    {
+        headless::resize(720, 720);
+        scheduled = 0;
+    }
+    void TearDown() override { Access::scheduleCloseWith(lv_async_call); }
 };
 
 struct Screen
@@ -121,11 +158,7 @@ TEST_F(LightTile, TheDetailFollowsTheServerAndClosesOnBack)
     EXPECT_TRUE(showsText(lv_layer_top(), "5000 K"));
     EXPECT_TRUE(showsText(w->get(), "70% · 5000 K"));
 
-    // The back button opens the header, before the title
-    std::vector<lv_obj_t*> titles = labels(lv_layer_top(), "Salon");
-    ASSERT_EQ(titles.size(), 1u);
-    lv_obj_t* back = lv_obj_get_child(lv_obj_get_parent(titles[0]), 0);
-    lv_obj_send_event(back, LV_EVENT_CLICKED, nullptr);
+    back();
     headless::advance(50);
     EXPECT_EQ(Access::detail(*w), nullptr);
     EXPECT_FALSE(showsText(lv_layer_top(), "5000 K"));
@@ -143,6 +176,32 @@ TEST_F(LightTile, AnRgbLampWithAColourIsOn)
 
     lamp("lt_rgb", "0", 3200, "light_rgb", "temp");
     EXPECT_TRUE(showsText(w->get(), "Éteinte"));
+}
+
+TEST_F(LightTile, TheDetailGoesBackToTheColourSeenBeforeWhite)
+{
+    lamp("lt_back", "#ff8800", 3200, "light_rgb", "color");
+    Outbox out;
+    auto w = placeAs("LightSwitch", "lt_back", 1, 1);
+    // The server reports the switch to white as one io_changed: the white approximation and
+    // the mode together
+    receive(CalaosProtocol::MSG_EVENT,
+            {{"type_str", "io_changed"},
+             {"data", {{"id", "lt_back"}, {"state", "#fff0dc"}, {"color_temp", 3200}, {"color_mode", "temp"}}}});
+    longPress(*w);
+    ASSERT_NE(Access::detail(*w), nullptr);
+
+    lv_obj_t* colour = nullptr;
+    visit(lv_layer_top(), [&](lv_obj_t* o)
+    {
+        if (!colour && lv_obj_check_type(o, &lv_label_class) && std::string(lv_label_get_text(o)) == "Couleur")
+            colour = lv_obj_get_parent(o);
+    });
+    ASSERT_NE(colour, nullptr);
+    EXPECT_FALSE(lv_obj_has_state(colour, LV_STATE_DISABLED));
+    lv_obj_send_event(colour, LV_EVENT_CLICKED, nullptr);
+    ASSERT_EQ(out.sent.size(), 1u);
+    EXPECT_EQ(out.command(0), "#ff8800");
 }
 
 TEST_F(LightTile, FitsEveryPanel)
@@ -193,4 +252,116 @@ TEST_F(LightTile, OffAndUnknownFitEveryPanel)
         EXPECT_TRUE(showsText(unknown->get(), "70% · --")) << s.name;
         shootScreen(std::string("light_tile_off_unknown_") + s.name);
     }
+}
+
+TEST_F(LightTile, AWideTileShowsTheSameStatus)
+{
+    lamp("lt_wide", "70");
+    lamp("lt_wide_rgb", "#ff8800", 3200, "light_rgb", "color");
+    auto w = placeAs("LightSwitch", "lt_wide", 2, 1);
+    auto rgb = placeAs("LightSwitch", "lt_wide_rgb", 2, 1, kSquare, 0, 1);
+    EXPECT_TRUE(showsText(w->get(), "70% · 3200 K"));
+    EXPECT_TRUE(showsText(rgb->get(), "Couleur"));
+
+    lamp("lt_wide", "0");
+    EXPECT_TRUE(showsText(w->get(), "Éteinte"));
+    lamp("lt_wide_rgb", "#ffffff", 4000, "light_rgb", "temp");
+    EXPECT_TRUE(showsText(rgb->get(), "4000 K"));
+    lamp("lt_wide_rgb", "0", 4000, "light_rgb", "temp");
+    EXPECT_TRUE(showsText(rgb->get(), "Éteinte"));
+}
+
+TEST_F(LightTile, AWideTileWithoutColourTemperatureKeepsItsText)
+{
+    plainLamp("lt_wide_plain", "70");
+    auto w = placeAs("LightSwitch", "lt_wide_plain", 2, 1);
+    EXPECT_TRUE(showsText(w->get(), "70%"));
+    plainLamp("lt_wide_plain", "0");
+    EXPECT_TRUE(showsText(w->get(), "Off"));
+}
+
+TEST_F(LightTile, WideTilesFitEveryPanel)
+{
+    const Screen screens[] = {{"720x720", 720, 720, kSquare}, {"800x480", 800, 480, kLandscape},
+                              {"1280x800", 1280, 800, kTall}};
+    lamp("lt_wfit", "70");
+    lamp("lt_wfit_off", "0");
+    lamp("lt_wfit_rgb", "#ff8800", 3200, "light_rgb", "color");
+    for (const Screen& s : screens)
+    {
+        headless::resize(s.w, s.h);
+        lv_obj_set_style_bg_color(headless::screen(), lv_color_make(0x17, 0x17, 0x17), 0);
+        const int widest = std::min(4, s.w / s.cell.w);
+        std::vector<std::unique_ptr<CalaosWidget>> tiles;
+        for (int span = 2; span <= widest; span++)
+        {
+            const int row = span - 2;
+            if (row >= s.h / s.cell.h)
+                break;
+            const char* id = row == 0 ? "lt_wfit" : row == 1 ? "lt_wfit_off" : "lt_wfit_rgb";
+            tiles.push_back(placeAs("LightSwitch", id, span, 1, s.cell, 0, row));
+        }
+        ASSERT_FALSE(tiles.empty()) << s.name;
+        for (auto& w : tiles)
+        {
+            lv_area_t cell;
+            lv_obj_get_coords(w->get(), &cell);
+            for (const std::string& o : overflows(w->get(), cell))
+                ADD_FAILURE() << s.name << ": " << o;
+        }
+        EXPECT_TRUE(showsText(tiles[0]->get(), "70% · 3200 K")) << s.name;
+        shootScreen(std::string("light_tile_wide_") + s.name);
+    }
+}
+
+TEST_F(LightTile, BackTwiceClosesOnce)
+{
+    Access::scheduleCloseWith(countClose);
+    lamp("lt_twice", "70");
+    auto w = placeAs("LightSwitch", "lt_twice", 1, 1);
+    longPress(*w);
+    ASSERT_NE(Access::detail(*w), nullptr);
+    back();
+    back();
+    EXPECT_EQ(scheduled, 1);
+    headless::advance(50);
+    EXPECT_EQ(Access::detail(*w), nullptr);
+
+    // A new view closes again
+    longPress(*w);
+    ASSERT_NE(Access::detail(*w), nullptr);
+    back();
+    EXPECT_EQ(scheduled, 2);
+    headless::advance(50);
+    EXPECT_EQ(Access::detail(*w), nullptr);
+}
+
+TEST_F(LightTile, ACloseThatCannotBeScheduledStillLetsTheDetailReopen)
+{
+    Access::scheduleCloseWith(refuseClose);
+    lamp("lt_oom", "70");
+    auto w = placeAs("LightSwitch", "lt_oom", 1, 1);
+    longPress(*w);
+    ASSERT_NE(Access::detail(*w), nullptr);
+    back();
+    headless::advance(50);
+    EXPECT_FALSE(showsText(lv_layer_top(), "3200 K"));
+
+    longPress(*w);
+    ASSERT_NE(Access::detail(*w), nullptr);
+    EXPECT_TRUE(showsText(lv_layer_top(), "3200 K"));
+    back();
+    EXPECT_EQ(scheduled, 2);
+}
+
+TEST_F(LightTile, ReopeningBeforeThePendingCloseRunsShowsTheView)
+{
+    lamp("lt_quick", "70");
+    auto w = placeAs("LightSwitch", "lt_quick", 1, 1);
+    longPress(*w);
+    back();
+    longPress(*w);
+    headless::advance(50);
+    ASSERT_NE(Access::detail(*w), nullptr);
+    EXPECT_TRUE(showsText(lv_layer_top(), "3200 K"));
 }

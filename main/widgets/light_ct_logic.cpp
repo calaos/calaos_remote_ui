@@ -138,4 +138,16 @@ bool rgbIsOn(const std::string& state)
     return !state.empty() && state != "0" && state != "false";
 }
 
+bool parseColor(const std::string& state, uint32_t* rgb)
+{
+    if (state.size() != 7 || state[0] != '#')
+        return false;
+    char* end = nullptr;
+    const unsigned long v = std::strtoul(state.c_str() + 1, &end, 16);
+    if (end != state.c_str() + state.size())
+        return false;
+    *rgb = static_cast<uint32_t>(v);
+    return true;
+}
+
 }

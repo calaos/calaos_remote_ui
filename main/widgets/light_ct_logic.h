@@ -60,5 +60,7 @@ std::string tileStatus(const TileInput& in);
 
 // RGB lights: "0" (or "false") is off, "#RRGGBB" is on
 bool rgbIsOn(const std::string& state);
+// "#RRGGBB" to 0xRRGGBB; false for anything else
+bool parseColor(const std::string& state, uint32_t* rgb);
 
 }

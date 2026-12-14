@@ -1,6 +1,7 @@
 #include "light_switch_wide_widget.h"
 #include "../theme.h"
 #include "logging.h"
+#include "light_ct_logic.h"
 #include "../image_sequence_animator.h"
 #include "images_generated.h"
 
@@ -176,6 +177,8 @@ bool LightSwitchWideWidget::parseIsOn(const std::string& stateStr) const
             return false;
         }
     }
+    if (currentState.gui_type == "light_rgb")
+        return lightct::rgbIsOn(stateStr);
     return (stateStr == "true");
 }
 
@@ -224,7 +227,17 @@ void LightSwitchWideWidget::updateVisualState(bool isOn)
 
 void LightSwitchWideWidget::updateStateLabel(bool isOn, int brightness)
 {
-    if (!isOn)
+    if (currentState.hasColorTemp())
+    {
+        lightct::TileInput in;
+        in.on = isOn;
+        in.rgb = currentState.gui_type == "light_rgb";
+        in.brightness = brightness;
+        in.ct = currentState.ct;
+        in.colorMode = currentState.color_mode;
+        lv_label_set_text(stateLabel, lightct::tileStatus(in).c_str());
+    }
+    else if (!isOn)
     {
         lv_label_set_text(stateLabel, "Off");
     }

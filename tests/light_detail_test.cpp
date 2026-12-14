@@ -2,6 +2,7 @@
 #include "theme.h"
 #include "widgets/light_ct_logic.h"
 #include "widgets/light_detail.h"
+#include "widgets/slider/lv_slider_private.h"
 
 using namespace climatefx;
 
@@ -325,8 +326,36 @@ TEST_F(LightDetailView, NoColourKnownSendsNothing)
 {
     LightDetail& d = open(rgbLamp("0", "temp"));
     EXPECT_TRUE(text("Off"));
+    EXPECT_TRUE(lv_obj_has_state(Access::colorButton(d), LV_STATE_DISABLED));
     lv_obj_send_event(Access::colorButton(d), LV_EVENT_CLICKED, nullptr);
     EXPECT_TRUE(sent_.empty());
+}
+
+TEST_F(LightDetailView, ARememberedColourEnablesTheColourButton)
+{
+    LightDetail& d = open(rgbLamp("0", "temp"));
+    d.rememberColor("#00ff00");
+    EXPECT_FALSE(lv_obj_has_state(Access::colorButton(d), LV_STATE_DISABLED));
+    lv_obj_send_event(Access::colorButton(d), LV_EVENT_CLICKED, nullptr);
+    ASSERT_EQ(sent_.size(), 1u);
+    EXPECT_EQ(sent_[0], "#00ff00");
+}
+
+TEST_F(LightDetailView, TheKnobStaysInsideTheRailAtBothBounds)
+{
+    LightDetail& d = open();
+    for (lv_obj_t* s : {Access::brightness(d), Access::temperature(d)})
+    {
+        const lv_area_t& rail = lv_obj_get_parent(s)->coords;
+        for (int32_t v : {lv_slider_get_max_value(s), lv_slider_get_min_value(s)})
+        {
+            lv_slider_set_value(s, v, LV_ANIM_OFF);
+            headless::render();
+            const lv_area_t& knob = reinterpret_cast<lv_slider_t*>(s)->right_knob_area;
+            EXPECT_GE(knob.y1, rail.y1) << v;
+            EXPECT_LE(knob.y2, rail.y2) << v;
+        }
+    }
 }
 
 TEST_F(LightDetailView, AnUnknownModeKeepsTheTemperatureControls)
