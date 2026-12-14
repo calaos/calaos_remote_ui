@@ -145,6 +145,15 @@ TEST(LightCtColour, ColourToRestore)
 {
     EXPECT_EQ(lightct::colorToRestore("#00ff00", "#fff0dc"), "#00ff00");
     EXPECT_EQ(lightct::colorToRestore("", "#fff0dc"), "#fff0dc");
-    EXPECT_EQ(lightct::colorToRestore("", "#000000"), "#ffffff");
-    EXPECT_EQ(lightct::colorToRestore("", "0"), "#ffffff");
+    // An on lamp whose state reads as no colour still gets one
+    EXPECT_EQ(lightct::colorToRestore("", "true"), "#ffffff");
+}
+
+// As web and mobile: Couleur on an off lamp sends black, so the lamp stays off
+TEST(LightCtColour, ColourOnAnOffLampSendsBlack)
+{
+    EXPECT_EQ(lightct::colorToRestore("", "0"), "#000000");
+    EXPECT_EQ(lightct::colorToRestore("", "false"), "#000000");
+    EXPECT_EQ(lightct::colorToRestore("", "#000000"), "#000000");
+    EXPECT_EQ(lightct::colorToRestore("#00ff00", "0"), "#000000");
 }

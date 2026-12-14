@@ -339,14 +339,15 @@ TEST_F(LightDetailView, WithoutARememberedColourColourSendsTheCurrentOne)
     EXPECT_EQ(sent_[0], "#fff0dc");
 }
 
-TEST_F(LightDetailView, OffWithoutAnyColourColourSendsWhite)
+TEST_F(LightDetailView, ColourOnAnOffLampSendsBlack)
 {
     LightDetail& d = open(rgbLamp("0", "temp"));
     EXPECT_TRUE(text("Éteinte"));
     EXPECT_FALSE(lv_obj_has_state(Access::colorButton(d), LV_STATE_DISABLED));
+    d.rememberColor("#00ff00");
     lv_obj_send_event(Access::colorButton(d), LV_EVENT_CLICKED, nullptr);
     ASSERT_EQ(sent_.size(), 1u);
-    EXPECT_EQ(sent_[0], "#ffffff");
+    EXPECT_EQ(sent_[0], "#000000");
 }
 
 TEST_F(LightDetailView, TheKnobStaysInsideTheRailAtBothBounds)

@@ -231,6 +231,29 @@ TEST_F(LightTile, AWhiteSeenBeforeTheModeIsNotRemembered)
     EXPECT_EQ(out.command(0), "#ffe0c0");
 }
 
+// Same boot order, lamp in colour mode: the mode arrives with io_color_temp, and only then is
+// the colour remembered
+TEST_F(LightTile, AColourSeenAtBootIsRememberedOnceTheModeArrives)
+{
+    Outbox out;
+    auto w = placeAs("LightSwitch", "lt_boot_rgb", 1, 1);
+    receive(CalaosProtocol::MSG_IO_STATES,
+            {{"lt_boot_rgb", {{"state", "#00ff00"}, {"gui_type", "light_rgb"}, {"name", "Salon"}}}});
+    receive(CalaosProtocol::MSG_IO_COLOR_TEMP,
+            {{"lt_boot_rgb", {{"color_temp", 3200}, {"color_temp_min", 2200}, {"color_temp_max", 6500},
+                              {"color_mode", "color"}}}});
+    receive(CalaosProtocol::MSG_EVENT,
+            {{"type_str", "io_changed"},
+             {"data", {{"id", "lt_boot_rgb"}, {"state", "#ffe0c0"}, {"color_temp", 3200}, {"color_mode", "temp"}}}});
+    longPress(*w);
+    ASSERT_NE(Access::detail(*w), nullptr);
+    lv_obj_t* colour = colourButton();
+    ASSERT_NE(colour, nullptr);
+    lv_obj_send_event(colour, LV_EVENT_CLICKED, nullptr);
+    ASSERT_EQ(out.sent.size(), 1u);
+    EXPECT_EQ(out.command(0), "#00ff00");
+}
+
 TEST_F(LightTile, AnOpenDetailLearnsAColourSetMeanwhile)
 {
     lamp("lt_live", "#fff0dc", 3200, "light_rgb", "temp");
